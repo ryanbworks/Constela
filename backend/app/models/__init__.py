@@ -8,6 +8,7 @@ from app.models.entity import Attribute, Entity, Person
 from app.models.gift import Gift
 from app.models.growth import GOAL_STATUSES, HABIT_CADENCES, PROJECT_KINDS, PROJECT_STATUSES, Goal, Habit, HabitCheck, Project, Task
 from app.models.memory import Memory, MemoryEntity, MemoryRevision
+from app.models.reflection import OUTCOME_RATINGS, Decision, Review
 from app.models.relationship import RELATIONSHIP_TYPES, Relationship
 from app.models.user import User, UserSession
 
@@ -16,6 +17,7 @@ __all__ = [
     "Attribute",
     "Conflict",
     "Conversation",
+    "Decision",
     "Embedding",
     "Entity",
     "Extraction",
@@ -33,6 +35,7 @@ __all__ = [
     "MemoryRevision",
     "Message",
     "NOTE_KINDS",
+    "OUTCOME_RATINGS",
     "Note",
     "PROJECT_KINDS",
     "PROJECT_STATUSES",
@@ -40,6 +43,7 @@ __all__ = [
     "Project",
     "RELATIONSHIP_TYPES",
     "Relationship",
+    "Review",
     "Task",
     "User",
     "UserSession",
