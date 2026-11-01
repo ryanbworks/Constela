@@ -1,4 +1,4 @@
-import type { AttributeKind, BirthDate, FactStatus, GoalStatus, MemoryKind, NoteKind, ProjectStatus, RelationshipType } from "./types";
+import type { AttributeKind, BirthDate, FactStatus, GoalStatus, MemoryKind, NoteKind, OutcomeRating, ProjectStatus, RelationshipType } from "./types";
 
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const MONTHS_LONG = [
@@ -182,3 +182,30 @@ export const GOAL_STATUS_LABELS: Record<GoalStatus, string> = {
 
 export const MOOD_LABELS = ["", "Muito mal", "Mal", "Neutro", "Bem", "Muito bem"];
 export const ENERGY_LABELS = ["", "Esgotado", "Cansado", "Normal", "Disposto", "Elétrico"];
+
+export const OUTCOME_LABELS: Record<OutcomeRating, string> = {
+  better: "Melhor que o esperado",
+  as_expected: "Como o esperado",
+  worse: "Pior que o esperado",
+};
+
+/** Soma dias a uma data "AAAA-MM-DD" (meses também, para "revisar em 3 meses"). */
+export function addToDay(value: string, { days = 0, months = 0 }: { days?: number; months?: number }): string {
+  const date = parseDay(value);
+  const day = date.getDate();
+  date.setMonth(date.getMonth() + months, 1);
+  const last = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(day, last) + days);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** "02–08 nov 2026" ou "novembro de 2026". */
+export function formatPeriod(period: "week" | "month", start: string, end: string): string {
+  const a = parseDay(start);
+  const b = parseDay(end);
+  if (period === "month") return `${MONTHS_LONG[a.getMonth()]} de ${a.getFullYear()}`;
+  const sameMonth = a.getMonth() === b.getMonth();
+  const left = sameMonth ? String(a.getDate()).padStart(2, "0") : formatDay(start, false);
+  return `${left}–${formatDay(end, false)} ${b.getFullYear()}`;
+}

@@ -11,6 +11,8 @@ import type {
   Conversation,
   ConversationDetail,
   Dashboard,
+  Decision,
+  DecisionSummary,
   DuplicateCandidate,
   Extraction,
   Backlink,
@@ -35,7 +37,11 @@ import type {
   ProjectDetail,
   ProjectSummary,
   ReconnectItem,
+  Review,
+  ReviewPeriod,
+  ReviewSummary,
   Task,
+  TodayPanel,
   RelatedItem,
   Relationship,
   SearchResult,
@@ -78,6 +84,12 @@ export const keys = {
   self: ["self"] as const,
   inbox: (status: string) => ["inbox", status] as const,
   inboxCount: ["inbox-count"] as const,
+  decisions: (params?: object) => ["decisions", params ?? {}] as const,
+  decision: (id: string) => ["decision", id] as const,
+  reviews: (params?: object) => ["reviews", params ?? {}] as const,
+  review: (id: string) => ["review", id] as const,
+  reviewPreview: (period: string) => ["review-preview", period] as const,
+  today: ["today"] as const,
   inboxTypes: ["inbox-types"] as const,
   projects: (params?: object) => ["projects", params ?? {}] as const,
   project: (id: string) => ["project", id] as const,
@@ -370,11 +382,47 @@ export function useReconnect() {
   return useQuery({ queryKey: keys.reconnect, queryFn: () => api.get<ReconnectItem[]>("/people-reconnect") });
 }
 
+// ------------------------------------------------ decisões, revisões e hoje
+export function useDecisions(params: { status?: "open" | "reviewed" | "due"; q?: string } = {}) {
+  return useQuery({ queryKey: keys.decisions(params), queryFn: () => api.get<DecisionSummary[]>(`/decisions${qs(params)}`), placeholderData: keepPreviousData });
+}
+
+export function useDecision(id: string | null | undefined) {
+  return useQuery({ queryKey: keys.decision(id ?? ""), queryFn: () => api.get<Decision>(`/decisions/${id}`), enabled: Boolean(id) });
+}
+
+export function useReviews(params: { period?: ReviewPeriod } = {}) {
+  return useQuery({
+    queryKey: keys.reviews(params),
+    queryFn: () => api.get<ReviewSummary[]>(`/reviews${qs(params)}`),
+    // A reflexão é gerada em segundo plano: atualiza a lista enquanto houver alguma pendente.
+    refetchInterval: (query) => (query.state.data?.some((r) => r.status === "pending") ? 5000 : false),
+  });
+}
+
+export function useReview(id: string | null | undefined) {
+  return useQuery({
+    queryKey: keys.review(id ?? ""),
+    queryFn: () => api.get<Review>(`/reviews/${id}`),
+    enabled: Boolean(id),
+    refetchInterval: (query) => (query.state.data?.status === "pending" ? 4000 : false),
+  });
+}
+
+/** Números do período atual até agora (nada é salvo). */
+export function useReviewPreview(period: ReviewPeriod, enabled = true) {
+  return useQuery({ queryKey: keys.reviewPreview(period), queryFn: () => api.get<Review>(`/reviews/preview${qs({ period })}`), enabled });
+}
+
+export function useToday() {
+  return useQuery({ queryKey: keys.today, queryFn: () => api.get<TodayPanel>("/today"), refetchOnWindowFocus: true });
+}
+
 /** Invalida tudo que depende de pessoas/memórias depois de uma alteração. */
 export function useInvalidateData() {
   const client = useQueryClient();
   return () => {
-    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self", "inbox", "inbox-count", "projects", "project", "tasks", "goals", "goal", "habits", "reconnect"];
+    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self", "inbox", "inbox-count", "projects", "project", "tasks", "goals", "goal", "habits", "reconnect", "decisions", "decision", "reviews", "review", "review-preview", "today"];
     return Promise.all(roots.map((root) => client.invalidateQueries({ queryKey: [root] })));
   };
 }

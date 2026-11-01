@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysUntilLabel, formatAge, formatBirth, formatDay, initials, magnitude, starSize } from "./format";
+import { addToDay, daysUntilLabel, formatAge, formatBirth, formatDay, formatPeriod, initials, magnitude, starSize } from "./format";
 
 describe("magnitude", () => {
   it("é menor (mais brilhante) quanto mais memórias", () => {
@@ -45,5 +45,19 @@ describe("initials", () => {
     expect(initials("Marina de Souza")).toBe("MS");
     expect(initials("ana")).toBe("A");
     expect(initials("  ")).toBe("?");
+  });
+});
+
+describe("datas de revisão", () => {
+  it("soma meses sem estourar o fim do mês", () => {
+    expect(addToDay("2026-01-31", { months: 1 })).toBe("2026-02-28");
+    expect(addToDay("2026-11-01", { months: 3 })).toBe("2027-02-01");
+    expect(addToDay("2026-12-31", { days: 1 })).toBe("2027-01-01");
+  });
+
+  it("descreve semanas e meses", () => {
+    expect(formatPeriod("week", "2026-11-02", "2026-11-08")).toBe("02–08 nov 2026");
+    expect(formatPeriod("week", "2026-10-26", "2026-11-01")).toBe("26 out–01 nov 2026");
+    expect(formatPeriod("month", "2026-11-01", "2026-11-30")).toBe("novembro de 2026");
   });
 });

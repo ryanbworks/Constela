@@ -686,3 +686,119 @@ export interface ReconnectItem {
   days_since_contact: number | null;
   contact_overdue_days: number;
 }
+
+// ------------------------------------------------ decisões, revisões e hoje
+export type OutcomeRating = "better" | "as_expected" | "worse";
+
+export interface DecisionSummary {
+  id: string;
+  title: string;
+  status: "open" | "reviewed";
+  decided_on: string;
+  review_on: string | null;
+  due: boolean;
+  days_until_review: number | null;
+  outcome_rating: OutcomeRating | null;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+export interface Decision extends DecisionSummary {
+  context: string;
+  options: string;
+  choice: string;
+  reasoning: string;
+  expected: string;
+  outcome: string;
+  lesson: string;
+  links: EntityRef[];
+  link_targets: Record<string, EntityRef>;
+  missing_links: string[];
+  updated_at: string;
+}
+
+export type ReviewPeriod = "week" | "month";
+export type ReviewStatus = "pending" | "ready" | "stats_only" | "failed" | "preview";
+
+export interface ReviewSummary {
+  id: string;
+  period: ReviewPeriod;
+  start: string;
+  end: string;
+  status: ReviewStatus;
+  journal_entries: number;
+  mood_avg: number | null;
+  habit_rate: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ReviewStats {
+  days: number;
+  journal_entries: number;
+  mood_avg: number | null;
+  energy_avg: number | null;
+  mood_series: { day: string; mood: number | null; energy: number | null }[];
+  habits: { id: string; name: string; cadence: "daily" | "weekly"; done: number; expected: number; rate: number }[];
+  habit_rate: number | null;
+  notes_created: number;
+  memories_created: number;
+  tasks_done: number;
+  decisions_made: number;
+  decisions_reviewed: number;
+  goals_achieved: string[];
+  people_contacted: { id: string; name: string }[];
+  people_contacted_count: number;
+  has_activity: boolean;
+}
+
+export interface ReviewFact {
+  label: string;
+  ref: string;
+  text: string;
+  href: string | null;
+}
+
+export interface Review extends ReviewSummary {
+  stats: ReviewStats;
+  content: string;
+  facts: ReviewFact[];
+  error: string | null;
+  model: string | null;
+}
+
+export interface OnThisDayItem {
+  type: "journal" | "memory";
+  id: string;
+  title: string;
+  snippet: string;
+  href: string;
+  date: string;
+  years_ago: number;
+  people: { id: string; name: string }[];
+}
+
+export interface RediscoverItem {
+  id: string;
+  title: string;
+  kind: NoteKind;
+  snippet: string;
+  href: string;
+  pinned: boolean;
+  created_at: string;
+  age_days: number;
+}
+
+export interface TodayPanel {
+  date: string;
+  journal_written: boolean;
+  prompt: string;
+  habits: Habit[];
+  tasks_due: Task[];
+  decisions_due: DecisionSummary[];
+  reconnect: ReconnectItem[];
+  birthdays: BirthdayItem[];
+  on_this_day: OnThisDayItem[];
+  rediscover: RediscoverItem | null;
+  latest_review: ReviewSummary | null;
+}

@@ -30,7 +30,7 @@ function AreaSelect({ id, value, onChange }: { id: string; value: string; onChan
   );
 }
 
-function FormSheet({ open, onOpenChange, title, description, onSubmit, saving, disabled, error, children, submitLabel }: {
+export function FormSheet({ open, onOpenChange, title, description, onSubmit, saving, disabled, error, children, submitLabel }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
