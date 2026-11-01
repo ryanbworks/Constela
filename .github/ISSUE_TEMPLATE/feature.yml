@@ -1,0 +1,25 @@
+name: Funcionalidade
+description: Uma ideia para o Mental
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qual problema isso resolve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposta
+    attributes:
+      label: Proposta
+      placeholder: Como deveria funcionar no celular e no computador?
+    validations:
+      required: true
+  - type: checkboxes
+    id: principios
+    attributes:
+      label: Princípios do produto
+      options:
+        - label: Mantém os dados no servidor do dono (sem serviços externos)
+        - label: A IA continua citando fatos registrados, sem palpites
+        - label: Funciona igualmente bem no celular
