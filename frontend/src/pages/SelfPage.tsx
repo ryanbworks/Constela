@@ -2,11 +2,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BookHeart, NotebookPen } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { HabitRow } from "../components/HabitRow";
 import { useToast } from "../components/overlays";
 import { TagInput } from "../components/TagInput";
 import { Button, ErrorState, Field, Input, PageHeader, Panel, Skeleton, Textarea } from "../components/ui";
 import { api } from "../lib/api";
-import { keys, useSelfProfile } from "../lib/hooks";
+import { keys, useGoals, useHabits, useSelfProfile } from "../lib/hooks";
 import type { SelfProfile } from "../lib/types";
 
 const VALUE_SUGGESTIONS = ["Honestidade", "Família", "Liberdade", "Saúde", "Aprendizado", "Generosidade", "Coragem", "Disciplina", "Criatividade", "Fé", "Segurança", "Autenticidade"];
@@ -87,6 +88,7 @@ export function SelfPage() {
               <BookHeart className="size-4 text-text-2" aria-hidden /> Minhas reflexões
             </Link>
           </Panel>
+          <InProgress />
         </aside>
       </div>
     </div>
@@ -98,6 +100,52 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
     <Panel className="p-4 sm:p-5 flex flex-col gap-4">
       <h2 className="text-[17px] font-semibold">{title}</h2>
       {children}
+    </Panel>
+  );
+}
+
+/** Metas ativas e hábitos de hoje, ao lado do perfil. */
+function InProgress() {
+  const { data: goals = [] } = useGoals({ status: "active" });
+  const { data: habits = [] } = useHabits({ active: true });
+  if (!goals.length && !habits.length) {
+    return (
+      <Panel className="p-4">
+        <h2 className="catalog mb-1">Em andamento</h2>
+        <p className="text-[14px] text-text-3">
+          Nenhuma meta ativa. <Link to="/metas" className="text-gold-fg hover:underline">Definir uma meta</Link>
+        </p>
+      </Panel>
+    );
+  }
+  return (
+    <Panel className="p-4">
+      <h2 className="catalog mb-2">Em andamento</h2>
+      <ul className="flex flex-col gap-2.5">
+        {goals.slice(0, 4).map((g) => (
+          <li key={g.id}>
+            <Link to={`/metas?abrir=${g.id}`} className="block hover:text-text">
+              <span className="flex justify-between gap-2 text-[14.5px]">
+                <span className="truncate">{g.name}</span>
+                <span className="tabular text-[13px] text-text-3">{g.progress}%</span>
+              </span>
+              <span className="mt-1 block h-1 rounded-full bg-surface-2 overflow-hidden">
+                <span className="block h-full rounded-full bg-gold" style={{ width: `${g.progress}%` }} />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {habits.length > 0 && (
+        <div className="mt-3 pt-2 border-t border-line-soft divide-y divide-line-soft">
+          {habits.slice(0, 5).map((h) => (
+            <HabitRow key={h.id} habit={h} compact />
+          ))}
+        </div>
+      )}
+      <Link to="/metas" className="mt-2 inline-block text-[13.5px] text-text-2 hover:text-text">
+        Ver metas e hábitos
+      </Link>
     </Panel>
   );
 }
