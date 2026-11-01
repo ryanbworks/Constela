@@ -2,17 +2,21 @@ import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
   BookOpen,
+  CircleUserRound,
   House,
   LogOut,
   Menu,
   MessageCircle,
+  NotebookPen,
   Orbit,
   PanelRightClose,
   Plus,
   Scale,
   Search,
   Settings,
+  StickyNote,
   Users,
+  type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
@@ -27,14 +31,44 @@ import { PageEnter } from "./PageEnter";
 import { Sheet } from "./overlays";
 import { IconButton } from "./ui";
 
-const NAV = [
-  { to: "/", label: "Painel", icon: House, end: true },
-  { to: "/pessoas", label: "Pessoas", icon: Users },
-  { to: "/memorias", label: "Memórias", icon: BookOpen },
-  { to: "/mapa", label: "Mapa do céu", icon: Orbit },
-  { to: "/chat", label: "Chat com IA", icon: MessageCircle },
-  { to: "/revisar", label: "Revisar", icon: Scale, badge: true },
-  { to: "/configuracoes", label: "Configurações", icon: Settings },
+interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  end?: boolean;
+  badge?: "review";
+}
+
+// Grupos da navegação: pessoas (o núcleo original), o segundo cérebro e o desenvolvimento pessoal.
+const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
+  { label: null, items: [{ to: "/", label: "Painel", icon: House, end: true }] },
+  {
+    label: "Pessoas",
+    items: [
+      { to: "/pessoas", label: "Pessoas", icon: Users },
+      { to: "/memorias", label: "Memórias", icon: BookOpen },
+      { to: "/mapa", label: "Mapa do céu", icon: Orbit },
+    ],
+  },
+  {
+    label: "Segundo cérebro",
+    items: [{ to: "/notas", label: "Notas", icon: StickyNote }],
+  },
+  {
+    label: "Você",
+    items: [
+      { to: "/eu", label: "Eu", icon: CircleUserRound },
+      { to: "/diario", label: "Diário", icon: NotebookPen },
+    ],
+  },
+  {
+    label: null,
+    items: [
+      { to: "/chat", label: "Chat com IA", icon: MessageCircle },
+      { to: "/revisar", label: "Revisar", icon: Scale, badge: "review" },
+      { to: "/configuracoes", label: "Configurações", icon: Settings },
+    ],
+  },
 ];
 
 function Brand({ compact }: { compact?: boolean }) {
@@ -162,28 +196,33 @@ export function AppShell() {
             <Plus className="size-[18px]" aria-hidden /> Registrar memória
             <kbd className="ml-1 rounded border border-gold-ink/25 px-1 font-mono text-[11px] opacity-70">N</kbd>
           </button>
-          <nav aria-label="Principal" className="flex flex-col gap-0.5">
-            {NAV.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                viewTransition
-                className={({ isActive }) =>
-                  clsx(
-                    "flex items-center gap-3 rounded-ctl px-3 h-10 text-[15px] transition-colors",
-                    isActive ? "bg-surface-2 text-text font-medium" : "text-text-2 hover:text-text hover:bg-surface",
-                  )
-                }
-              >
-                <item.icon className="size-[18px] shrink-0" aria-hidden />
-                <span className="flex-1">{item.label}</span>
-                {item.badge && reviewCount > 0 && (
-                  <span className="tabular text-[12px] rounded-full bg-gold-soft text-gold-fg px-2 py-px" aria-label={`${reviewCount} itens para revisar`}>
-                    {reviewCount}
-                  </span>
-                )}
-              </NavLink>
+          <nav aria-label="Principal" className="flex flex-col gap-0.5 overflow-y-auto -mx-1 px-1 min-h-0">
+            {NAV_GROUPS.map((group, gi) => (
+              <div key={gi} className={clsx("flex flex-col gap-0.5", gi > 0 && "mt-3")}>
+                {group.label && <p className="catalog px-3 mb-1 !text-[10px]">{group.label}</p>}
+                {group.items.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    viewTransition
+                    className={({ isActive }) =>
+                      clsx(
+                        "flex items-center gap-3 rounded-ctl px-3 h-10 text-[15px] transition-colors",
+                        isActive ? "bg-surface-2 text-text font-medium" : "text-text-2 hover:text-text hover:bg-surface",
+                      )
+                    }
+                  >
+                    <item.icon className="size-[18px] shrink-0" aria-hidden />
+                    <span className="flex-1">{item.label}</span>
+                    {item.badge === "review" && reviewCount > 0 && (
+                      <span className="tabular text-[12px] rounded-full bg-gold-soft text-gold-fg px-2 py-px" aria-label={`${reviewCount} itens para revisar`}>
+                        {reviewCount}
+                      </span>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
             ))}
           </nav>
           <div className="mt-auto flex items-center justify-between gap-2 px-2 pt-4 border-t border-line-soft">
@@ -206,7 +245,7 @@ export function AppShell() {
               className="ml-auto lg:ml-0 hidden sm:flex h-10 w-full max-w-md items-center gap-2.5 rounded-ctl border border-line bg-surface px-3 text-text-3 hover:border-text-3 text-[15px]"
             >
               <Search className="size-4" aria-hidden />
-              <span className="flex-1 text-left">Buscar pessoas e memórias</span>
+              <span className="flex-1 text-left">Buscar pessoas, memórias e notas</span>
               <kbd className="font-mono text-[11px] border border-line rounded px-1.5">Ctrl K</kbd>
             </button>
             <IconButton label="Buscar" className="ml-auto sm:hidden" onClick={() => setSearchOpen(true)}>
@@ -259,19 +298,24 @@ export function AppShell() {
               <Plus className="size-7" aria-hidden />
             </button>
           </div>
+          <BottomLink to="/diario" icon={<NotebookPen className="size-[22px]" aria-hidden />} label="Diário" />
           <BottomLink to="/chat" icon={<MessageCircle className="size-[22px]" aria-hidden />} label="Chat" />
-          <BottomLink to="/mapa" icon={<Orbit className="size-[22px]" aria-hidden />} label="Mapa" />
         </div>
       </nav>
 
       <Sheet open={moreOpen} onOpenChange={setMoreOpen} title="Menu">
         <nav aria-label="Mais opções" className="flex flex-col">
-          {NAV.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end} viewTransition className="flex items-center gap-3 h-12 px-2 rounded-ctl text-[16px] hover:bg-surface-2">
-              <item.icon className="size-5 text-text-2" aria-hidden />
-              <span className="flex-1">{item.label}</span>
-              {item.badge && reviewCount > 0 && <span className="tabular text-[13px] rounded-full bg-gold-soft text-gold-fg px-2">{reviewCount}</span>}
-            </NavLink>
+          {NAV_GROUPS.map((group, gi) => (
+            <div key={gi} className={clsx("flex flex-col", gi > 0 && "mt-2 pt-2 border-t border-line-soft")}>
+              {group.label && <p className="catalog px-2 pt-1 pb-0.5 !text-[10px]">{group.label}</p>}
+              {group.items.map((item) => (
+                <NavLink key={item.to} to={item.to} end={item.end} viewTransition className="flex items-center gap-3 h-12 px-2 rounded-ctl text-[16px] hover:bg-surface-2">
+                  <item.icon className="size-5 text-text-2" aria-hidden />
+                  <span className="flex-1">{item.label}</span>
+                  {item.badge === "review" && reviewCount > 0 && <span className="tabular text-[13px] rounded-full bg-gold-soft text-gold-fg px-2">{reviewCount}</span>}
+                </NavLink>
+              ))}
+            </div>
           ))}
           <button type="button" onClick={logout} className="flex items-center gap-3 h-12 px-2 rounded-ctl text-[16px] text-left hover:bg-surface-2">
             <LogOut className="size-5 text-text-2" aria-hidden /> Sair ({auth?.user?.username})
