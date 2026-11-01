@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -11,6 +12,7 @@ import tempfile
 _TMP = tempfile.mkdtemp(prefix="segundo-cerebro-testes-")
 os.environ["SC_DATA_DIR"] = _TMP
 os.environ["SC_AUTO_BACKUP_HOURS"] = "0"
+os.environ["SC_SEMANTIC_INDEX_SECONDS"] = "0"
 os.environ["SC_FRONTEND_DIST"] = os.path.join(_TMP, "sem-frontend")
 os.environ.pop("SC_DATABASE_URL", None)
 
@@ -22,8 +24,29 @@ from app.database import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.security import login_limiter  # noqa: E402
 from app.services import ollama  # noqa: E402
+from app.services.text import keywords  # noqa: E402
 
 PASSWORD = "senha-segura-123"
+
+# Sinônimos do "modelo" de embeddings simulado: permitem testar buscas que a
+# busca por palavras-chave não encontraria.
+FAKE_SYNONYMS = {
+    "emprego": "carreira", "profissao": "carreira", "area": "carreira", "trabalho": "carreira",
+    "gatos": "gato", "felino": "gato", "felinos": "gato",
+    "viagem": "viajar", "viajei": "viajar", "ferias": "viajar",
+    "ansioso": "ansiedade", "ansiosa": "ansiedade", "nervoso": "ansiedade",
+}
+
+
+def fake_embedding(text: str, dim: int = 64) -> list[float]:
+    """Vetor determinístico: cada palavra (ou seu sinônimo) soma 1 em uma posição."""
+    if text.startswith("search_") and ": " in text:
+        text = text.split(": ", 1)[1]
+    vector = [0.0] * dim
+    for word in keywords(text):
+        word = FAKE_SYNONYMS.get(word, word)
+        vector[int(hashlib.md5(word.encode()).hexdigest(), 16) % dim] += 1.0
+    return vector
 
 
 class FakeOllama:
@@ -34,6 +57,8 @@ class FakeOllama:
         self.responses: list[str] = []
         self.stream_chunks: list[str] = ["Resposta ", "simulada."]
         self.available = True
+        self.embed_available = True
+        self.embed_requests: list[dict] = []
 
     def queue_json(self, data: dict) -> None:
         self.responses.append(json.dumps(data, ensure_ascii=False))
@@ -45,7 +70,16 @@ class FakeOllama:
         if path == "/api/version":
             return httpx.Response(200, json={"version": "0.0-teste"})
         if path == "/api/tags":
-            return httpx.Response(200, json={"models": [{"name": "qwen3:4b"}]})
+            models = [{"name": "qwen3:4b"}]
+            if self.embed_available:
+                models.append({"name": "nomic-embed-text:latest"})
+            return httpx.Response(200, json={"models": models})
+        if path == "/api/embed":
+            body = json.loads(request.content)
+            self.embed_requests.append(body)
+            if not self.embed_available:
+                return httpx.Response(404, json={"error": f"model {body['model']} not found"})
+            return httpx.Response(200, json={"embeddings": [fake_embedding(t) for t in body["input"]]})
         if path == "/api/chat":
             body = json.loads(request.content)
             self.requests.append(body)
@@ -75,6 +109,10 @@ def _clean_state():
             conn.execute(table.delete())
     login_limiter.reset()
     ollama.transport_override = None
+    from app.services import semantic
+
+    semantic._cache.clear()
+    semantic.STATE.last_error = None
     from app.config import get_settings
 
     for folder in (get_settings().photos_dir, get_settings().backups_dir):
