@@ -100,6 +100,10 @@ export interface PersonDetail extends PersonSummary {
   relationships: PersonConnection[];
   gifts: Gift[];
   open_conflicts: number;
+  contact_every_days: number | null;
+  last_contact: string | null;
+  days_since_contact: number | null;
+  contact_overdue_days: number | null;
 }
 
 export interface PersonInput {
@@ -593,4 +597,92 @@ export interface InboxItem {
   processed_id: string | null;
   created_at: string;
   processed_at: string | null;
+}
+
+// ------------------------------------------------- metas, hábitos e projetos
+export type ProjectKind = "project" | "area";
+export type ProjectStatus = "active" | "paused" | "done" | "archived";
+export type GoalStatus = "active" | "paused" | "achieved" | "abandoned";
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  kind: ProjectKind;
+  status: ProjectStatus;
+  life_area: string | null;
+  due_on: string | null;
+  open_tasks: number;
+  done_tasks: number;
+  goal_count: number;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  notes: string;
+  project: EntityRef | null;
+  due_on: string | null;
+  done: boolean;
+  done_at: string | null;
+  source: string;
+  created_at: string;
+}
+
+export interface GoalSummary {
+  id: string;
+  name: string;
+  status: GoalStatus;
+  life_area: string | null;
+  target_date: string | null;
+  progress: number;
+  project: EntityRef | null;
+  habit_count: number;
+  created_at: string;
+  updated_at: string;
+  achieved_at: string | null;
+}
+
+export interface ProjectDetail extends ProjectSummary {
+  description: string;
+  link_targets: Record<string, EntityRef>;
+  tasks: Task[];
+  goals: GoalSummary[];
+  backlinks: Backlink[];
+}
+
+export interface Habit {
+  id: string;
+  name: string;
+  description: string;
+  cadence: "daily" | "weekly";
+  target: number;
+  goal: EntityRef | null;
+  active: boolean;
+  streak: number;
+  done_today: boolean;
+  period_done: number;
+  period_target: number;
+  completion_rate: number;
+  recent: { day: string; done: boolean }[];
+  total_checks: number;
+  created_at: string;
+}
+
+export interface GoalDetail extends GoalSummary {
+  description: string;
+  why: string;
+  link_targets: Record<string, EntityRef>;
+  habits: Habit[];
+  backlinks: Backlink[];
+}
+
+export interface ReconnectItem {
+  person: PersonRef;
+  contact_every_days: number;
+  last_contact: string | null;
+  days_since_contact: number | null;
+  contact_overdue_days: number;
 }

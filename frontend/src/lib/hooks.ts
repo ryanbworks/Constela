@@ -15,7 +15,10 @@ import type {
   Extraction,
   Backlink,
   EntityRef,
+  GoalDetail,
+  GoalSummary,
   Graph,
+  Habit,
   InboxItem,
   JournalEntry,
   JournalPage,
@@ -29,6 +32,10 @@ import type {
   MemoryPage,
   PersonDetail,
   PersonSummary,
+  ProjectDetail,
+  ProjectSummary,
+  ReconnectItem,
+  Task,
   RelatedItem,
   Relationship,
   SearchResult,
@@ -72,6 +79,13 @@ export const keys = {
   inbox: (status: string) => ["inbox", status] as const,
   inboxCount: ["inbox-count"] as const,
   inboxTypes: ["inbox-types"] as const,
+  projects: (params?: object) => ["projects", params ?? {}] as const,
+  project: (id: string) => ["project", id] as const,
+  tasks: (params?: object) => ["tasks", params ?? {}] as const,
+  goals: (params?: object) => ["goals", params ?? {}] as const,
+  goal: (id: string) => ["goal", id] as const,
+  habits: (params?: object) => ["habits", params ?? {}] as const,
+  reconnect: ["reconnect"] as const,
 };
 
 export function useAuthStatus() {
@@ -327,11 +341,40 @@ export function useInboxTypes() {
   return useQuery({ queryKey: keys.inboxTypes, queryFn: () => api.get<{ types: string[] }>("/inbox/types"), staleTime: Infinity });
 }
 
+// ------------------------------------------------- metas, hábitos e projetos
+export function useProjects(params: { kind?: string; status?: string } = {}) {
+  return useQuery({ queryKey: keys.projects(params), queryFn: () => api.get<ProjectSummary[]>(`/projects${qs(params)}`) });
+}
+
+export function useProject(id: string | undefined) {
+  return useQuery({ queryKey: keys.project(id ?? ""), queryFn: () => api.get<ProjectDetail>(`/projects/${id}`), enabled: Boolean(id) });
+}
+
+export function useTasks(params: { project_id?: string; loose?: boolean; done?: boolean; due_until?: string; limit?: number } = {}) {
+  return useQuery({ queryKey: keys.tasks(params), queryFn: () => api.get<Task[]>(`/tasks${qs(params)}`) });
+}
+
+export function useGoals(params: { status?: string } = {}) {
+  return useQuery({ queryKey: keys.goals(params), queryFn: () => api.get<GoalSummary[]>(`/goals${qs(params)}`) });
+}
+
+export function useGoal(id: string | null | undefined) {
+  return useQuery({ queryKey: keys.goal(id ?? ""), queryFn: () => api.get<GoalDetail>(`/goals/${id}`), enabled: Boolean(id) });
+}
+
+export function useHabits(params: { active?: boolean } = { active: true }) {
+  return useQuery({ queryKey: keys.habits(params), queryFn: () => api.get<Habit[]>(`/habits${qs(params)}`) });
+}
+
+export function useReconnect() {
+  return useQuery({ queryKey: keys.reconnect, queryFn: () => api.get<ReconnectItem[]>("/people-reconnect") });
+}
+
 /** Invalida tudo que depende de pessoas/memórias depois de uma alteração. */
 export function useInvalidateData() {
   const client = useQueryClient();
   return () => {
-    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self", "inbox", "inbox-count"];
+    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self", "inbox", "inbox-count", "projects", "project", "tasks", "goals", "goal", "habits", "reconnect"];
     return Promise.all(roots.map((root) => client.invalidateQueries({ queryKey: [root] })));
   };
 }

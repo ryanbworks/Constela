@@ -1,4 +1,4 @@
-import type { AttributeKind, BirthDate, FactStatus, MemoryKind, NoteKind, RelationshipType } from "./types";
+import type { AttributeKind, BirthDate, FactStatus, GoalStatus, MemoryKind, NoteKind, ProjectStatus, RelationshipType } from "./types";
 
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const MONTHS_LONG = [
@@ -164,6 +164,20 @@ export const NOTE_KIND_LABELS: Record<NoteKind, string> = {
   idea: "Ideia",
   reference: "Referência",
   reflection: "Reflexão",
+};
+
+export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
+  active: "Ativo",
+  paused: "Pausado",
+  done: "Concluído",
+  archived: "Arquivado",
+};
+
+export const GOAL_STATUS_LABELS: Record<GoalStatus, string> = {
+  active: "Ativa",
+  paused: "Pausada",
+  achieved: "Alcançada",
+  abandoned: "Abandonada",
 };
 
 export const MOOD_LABELS = ["", "Muito mal", "Mal", "Neutro", "Bem", "Muito bem"];
