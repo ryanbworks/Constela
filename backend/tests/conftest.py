@@ -110,6 +110,7 @@ def _clean_state():
             conn.execute(table.delete())
     login_limiter.reset()
     ollama.transport_override = None
+    ollama._down_until.clear()
     from app.services import semantic
 
     semantic._cache.clear()

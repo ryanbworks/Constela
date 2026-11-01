@@ -416,8 +416,9 @@ async def generate_review(review_id: str, settings: AISettings | None = None) ->
                 {"role": "system", "content": REVIEW_PROMPT},
                 {"role": "user", "content": f"<dados>\n{data}\n</dados>\nRevise este(a) {label}: de {_br(review.start)} a {_br(review.end)}."},
             ]
+        client = get_client(settings)
         try:
-            raw = await get_client(settings).chat(messages, fmt=REVIEW_SCHEMA)
+            raw = await client.chat(messages, fmt=REVIEW_SCHEMA)
             insights, question = parse_insights(raw, {f["label"] for f in facts})
             failed = False
             error = None if insights else "A IA não sustentou nenhuma observação com citações; a reflexão foi descartada."
@@ -427,7 +428,7 @@ async def generate_review(review_id: str, settings: AISettings | None = None) ->
             review = db.get(Review, review_id)
             if review is None:
                 return
-            review.model = settings.model
+            review.model = client.active.model
             if insights:
                 review.content = render_content(insights, question)
                 review.status = "ready"

@@ -204,3 +204,9 @@ class AIStatus(Schema):
     error: str | None
     ollama_url: str
     is_local: bool
+    fallback_url: str | None = None
+    fallback_model: str | None = None
+    fallback_available: bool | None = None
+    fallback_model_installed: bool | None = None
+    # A principal está fora (ou sem o modelo) e a reserva está pronta: é ela que atende agora.
+    using_fallback: bool = False

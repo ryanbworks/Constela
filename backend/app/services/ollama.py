@@ -1,16 +1,18 @@
-"""Cliente assíncrono mínimo para a API local do Ollama."""
+"""Cliente assíncrono mínimo para a API do Ollama, com IA reserva opcional."""
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import AsyncIterator
-from typing import Any
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
+from typing import Any, TypeVar
 
 import httpx
 
 from app.services.ai_settings import AISettings
 
+T = TypeVar("T")
 _THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
 
 # Transporte HTTP alternativo (usado nos testes para simular o Ollama).
@@ -84,46 +86,133 @@ class _ThinkFilter:
         return rest
 
 
+# ------------------------------------------------------------- principal e reserva
+# Endereço → instante (monotônico) até o qual a IA principal é considerada fora do ar.
+# Evita esperar o tempo de conexão a cada chamada enquanto o PC principal está desligado.
+_down_until: dict[str, float] = {}
+DOWN_SECONDS = 60.0
+
+
+def _is_down(url: str) -> bool:
+    return _down_until.get(url, 0.0) > time.monotonic()
+
+
+def _mark_down(url: str) -> None:
+    _down_until[url] = time.monotonic() + DOWN_SECONDS
+
+
+def _mark_up(url: str) -> None:
+    _down_until.pop(url, None)
+
+
+def fallback_settings(settings: AISettings) -> AISettings | None:
+    """Configuração da IA reserva (mesmos parâmetros, outro endereço e modelo)."""
+    if not settings.fallback_url:
+        return None
+    return settings.model_copy(
+        update={"ollama_url": settings.fallback_url, "model": settings.fallback_model or settings.model, "fallback_url": None, "fallback_model": None}
+    )
+
+
+def _unavailable(s: AISettings, exc: httpx.HTTPError) -> AIUnavailable:
+    detail = " (sem resposta ao conectar)" if isinstance(exc, httpx.ConnectTimeout) else ""
+    return AIUnavailable(f"Ollama indisponível em {s.ollama_url}{detail}.")
+
+
 class OllamaClient:
+    """Fala com o Ollama configurado e, se houver, cai para a IA reserva.
+
+    A reserva só entra quando a principal **não responde** (desligada, fora da rede) ou
+    não tem o modelo. Erros no meio de uma resposta, como tempo esgotado, não trocam de IA.
+    """
+
     def __init__(self, settings: AISettings, transport: httpx.AsyncBaseTransport | None = None):
         self.settings = settings
+        self.fallback = fallback_settings(settings)
+        # Qual configuração atendeu a última chamada (útil para registrar o modelo usado).
+        self.active = settings
         self._transport = transport
 
-    def _client(self, read_timeout: float | None = None) -> httpx.AsyncClient:
-        timeout = httpx.Timeout(connect=3.0, read=read_timeout or self.settings.request_timeout, write=30.0, pool=5.0)
-        return httpx.AsyncClient(base_url=self.settings.ollama_url, timeout=timeout, transport=self._transport)
+    def _client(self, s: AISettings, read_timeout: float | None = None) -> httpx.AsyncClient:
+        timeout = httpx.Timeout(connect=3.0, read=read_timeout or s.request_timeout, write=30.0, pool=5.0)
+        return httpx.AsyncClient(base_url=s.ollama_url, timeout=timeout, transport=self._transport)
+
+    def _candidates(self) -> list[AISettings]:
+        if self.fallback is None:
+            return [self.settings]
+        if _is_down(self.settings.ollama_url):
+            # Principal caiu há pouco: vai direto à reserva, mas tenta a principal se a reserva falhar.
+            return [self.fallback, self.settings]
+        return [self.settings, self.fallback]
+
+    def _succeeded(self, s: AISettings) -> None:
+        self.active = s
+        if s is self.settings:
+            _mark_up(s.ollama_url)
+
+    def _failed(self, s: AISettings) -> None:
+        if s is self.settings and self.fallback is not None:
+            _mark_down(s.ollama_url)
+
+    async def _run(self, op: Callable[[AISettings], Awaitable[T]]) -> T:
+        candidates = self._candidates()
+        for index, s in enumerate(candidates):
+            try:
+                result = await op(s)
+            except (AIUnavailable, ModelNotFound):
+                self._failed(s)
+                if index == len(candidates) - 1:
+                    raise
+                continue
+            self._succeeded(s)
+            return result
+        raise AssertionError("sem candidatos")  # pragma: no cover
 
     # ------------------------------------------------------------------ status
-    async def status(self) -> dict[str, Any]:
-        """Verifica se o Ollama responde e se o modelo configurado está instalado."""
+    async def _status_of(self, s: AISettings) -> dict[str, Any]:
         try:
-            async with self._client(read_timeout=5) as client:
+            async with self._client(s, read_timeout=5) as client:
                 version = (await client.get("/api/version")).json().get("version")
                 tags = (await client.get("/api/tags")).json()
         except (httpx.HTTPError, ValueError) as exc:
             return {
                 "available": False,
-                "model": self.settings.model,
+                "model": s.model,
                 "model_installed": False,
                 "models": [],
                 "version": None,
-                "error": f"Não foi possível conectar ao Ollama em {self.settings.ollama_url} ({type(exc).__name__}).",
+                "error": f"Não foi possível conectar ao Ollama em {s.ollama_url} ({type(exc).__name__}).",
             }
         models = sorted(m.get("name", "") for m in tags.get("models", []))
-        wanted = self.settings.model
-        installed = wanted in models or f"{wanted}:latest" in models
+        installed = s.model in models or f"{s.model}:latest" in models
         return {
             "available": True,
-            "model": wanted,
+            "model": s.model,
             "model_installed": installed,
             "models": models,
             "version": version,
-            "error": None if installed else f"Modelo '{wanted}' não encontrado. Execute: ollama pull {wanted}",
+            "error": None if installed else f"Modelo '{s.model}' não encontrado. Execute: ollama pull {s.model}",
         }
 
+    async def status(self) -> dict[str, Any]:
+        """Estado da IA principal e, se configurada, da reserva."""
+        info = await self._status_of(self.settings)
+        info.update(fallback_url=None, fallback_model=None, fallback_available=None, fallback_model_installed=None, using_fallback=False)
+        if self.fallback is not None:
+            backup = await self._status_of(self.fallback)
+            primary_ok = info["available"] and info["model_installed"]
+            info.update(
+                fallback_url=self.fallback.ollama_url,
+                fallback_model=self.fallback.model,
+                fallback_available=backup["available"],
+                fallback_model_installed=backup["model_installed"],
+                using_fallback=bool(not primary_ok and backup["available"] and backup["model_installed"]),
+            )
+        return info
+
     # -------------------------------------------------------------------- chat
-    def _payload(self, messages: list[dict], *, stream: bool, fmt: Any = None, send_think: bool = True) -> dict:
-        s = self.settings
+    @staticmethod
+    def _payload(s: AISettings, messages: list[dict], *, stream: bool, fmt: Any = None, send_think: bool = True) -> dict:
         options: dict[str, Any] = {
             "temperature": s.temperature,
             "top_p": s.top_p,
@@ -165,17 +254,18 @@ class OllamaClient:
 
     async def chat(self, messages: list[dict], fmt: Any = None) -> str:
         """Gera uma resposta completa (sem streaming)."""
+        return await self._run(lambda s: self._chat(s, messages, fmt))
+
+    async def _chat(self, s: AISettings, messages: list[dict], fmt: Any) -> str:
         try:
-            async with self._client() as client:
-                response = await client.post("/api/chat", json=self._payload(messages, stream=False, fmt=fmt))
+            async with self._client(s) as client:
+                response = await client.post("/api/chat", json=self._payload(s, messages, stream=False, fmt=fmt))
                 if self._think_unsupported(response):
-                    response = await client.post(
-                        "/api/chat", json=self._payload(messages, stream=False, fmt=fmt, send_think=False)
-                    )
-                self._raise_for(response, self.settings.model)
+                    response = await client.post("/api/chat", json=self._payload(s, messages, stream=False, fmt=fmt, send_think=False))
+                self._raise_for(response, s.model)
                 content = response.json().get("message", {}).get("content", "")
-        except httpx.ConnectError as exc:
-            raise AIUnavailable(f"Ollama indisponível em {self.settings.ollama_url}.") from exc
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            raise _unavailable(s, exc) from exc
         except httpx.TimeoutException as exc:
             raise AIError("O modelo demorou demais para responder. Tente um texto menor ou aumente o tempo limite.") from exc
         except httpx.HTTPError as exc:
@@ -184,18 +274,18 @@ class OllamaClient:
 
     async def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
         """Vetores semânticos para ``texts`` (endpoint ``/api/embed`` do Ollama)."""
-        model = model or self.settings.embed_model
         if not texts:
             return []
+        return await self._run(lambda s: self._embed(s, texts, model or s.embed_model))
+
+    async def _embed(self, s: AISettings, texts: list[str], model: str) -> list[list[float]]:
         try:
-            async with self._client() as client:
-                response = await client.post(
-                    "/api/embed", json={"model": model, "input": texts, "keep_alive": self.settings.keep_alive}
-                )
+            async with self._client(s) as client:
+                response = await client.post("/api/embed", json={"model": model, "input": texts, "keep_alive": s.keep_alive})
                 self._raise_for(response, model)
                 vectors = response.json().get("embeddings")
-        except httpx.ConnectError as exc:
-            raise AIUnavailable(f"Ollama indisponível em {self.settings.ollama_url}.") from exc
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            raise _unavailable(s, exc) from exc
         except httpx.TimeoutException as exc:
             raise AIError("O modelo de embeddings demorou demais para responder.") from exc
         except httpx.HTTPError as exc:
@@ -207,26 +297,45 @@ class OllamaClient:
         return vectors
 
     async def installed_models(self) -> list[str]:
-        try:
-            async with self._client(read_timeout=5) as client:
-                tags = (await client.get("/api/tags")).json()
-        except (httpx.HTTPError, ValueError):
-            return []
-        return sorted(m.get("name", "") for m in tags.get("models", []))
+        """Modelos da IA que vai atender agora (a principal, ou a reserva se a principal estiver fora)."""
+        for s in self._candidates():
+            try:
+                async with self._client(s, read_timeout=5) as client:
+                    tags = (await client.get("/api/tags")).json()
+            except (httpx.HTTPError, ValueError):
+                continue
+            return sorted(m.get("name", "") for m in tags.get("models", []))
+        return []
 
     async def chat_stream(self, messages: list[dict]) -> AsyncIterator[str]:
-        """Gera a resposta em pedaços, à medida que o modelo produz os tokens."""
+        """Gera a resposta em pedaços. A reserva só entra se a principal falhar antes do primeiro pedaço."""
+        candidates = self._candidates()
+        for index, s in enumerate(candidates):
+            started = False
+            try:
+                async for piece in self._stream(s, messages):
+                    if not started:
+                        started = True
+                        self._succeeded(s)
+                    yield piece
+                return
+            except (AIUnavailable, ModelNotFound):
+                self._failed(s)
+                if started or index == len(candidates) - 1:
+                    raise
+
+    async def _stream(self, s: AISettings, messages: list[dict]) -> AsyncIterator[str]:
         think_filter = _ThinkFilter()
         try:
-            async with self._client() as client:
+            async with self._client(s) as client:
                 for send_think in (True, False):
-                    payload = self._payload(messages, stream=True, send_think=send_think)
+                    payload = self._payload(s, messages, stream=True, send_think=send_think)
                     async with client.stream("POST", "/api/chat", json=payload) as response:
                         if response.status_code >= 400:
                             await response.aread()
                             if send_think and self._think_unsupported(response):
                                 continue
-                            self._raise_for(response, self.settings.model)
+                            self._raise_for(response, s.model)
                         async for line in response.aiter_lines():
                             if not line.strip():
                                 continue
@@ -239,8 +348,8 @@ class OllamaClient:
                             if data.get("done"):
                                 break
                     break
-        except httpx.ConnectError as exc:
-            raise AIUnavailable(f"Ollama indisponível em {self.settings.ollama_url}.") from exc
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            raise _unavailable(s, exc) from exc
         except httpx.TimeoutException as exc:
             raise AIError("O modelo demorou demais para responder.") from exc
         except httpx.HTTPError as exc:

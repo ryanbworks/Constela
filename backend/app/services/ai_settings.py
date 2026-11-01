@@ -32,6 +32,9 @@ class AISettings(BaseModel):
     # Busca por significado: modelo de embeddings do Ollama (ex.: nomic-embed-text, bge-m3).
     semantic_enabled: bool = True
     embed_model: str = Field("nomic-embed-text", min_length=1, max_length=200)
+    # IA reserva: usada automaticamente quando a principal não responde (ex.: PC desligado).
+    fallback_url: str | None = Field(None, max_length=300)
+    fallback_model: str | None = Field(None, max_length=200)
 
     @field_validator("ollama_url")
     @classmethod
@@ -42,8 +45,26 @@ class AISettings(BaseModel):
             raise ValueError("Informe uma URL http(s) válida, ex.: http://127.0.0.1:11434")
         return value
 
+    @field_validator("fallback_url")
+    @classmethod
+    def _valid_fallback(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return cls._valid_url(value)
+
+    @field_validator("fallback_model")
+    @classmethod
+    def _clean_fallback_model(cls, value: str | None) -> str | None:
+        return (value or "").strip() or None
+
     @model_validator(mode="after")
     def _local_unless_allowed(self) -> "AISettings":
+        fallback_host = urlparse(self.fallback_url).hostname if self.fallback_url else None
+        if not self.allow_remote and fallback_host and fallback_host not in LOCAL_HOSTS:
+            raise ValueError(
+                "O endereço da IA reserva não é local. Marque 'permitir servidor remoto' para "
+                "autorizar explicitamente o envio de dados para outra máquina."
+            )
         if not self.allow_remote and not self.is_local:
             raise ValueError(
                 "O endereço do Ollama não é local. Marque 'permitir servidor remoto' para "
