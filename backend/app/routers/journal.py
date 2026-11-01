@@ -15,7 +15,7 @@ from app.schemas.brain import EntityRefOut, JournalOut, JournalPage, JournalProm
 from app.schemas.common import OkResponse
 from app.services.ai_settings import get_ai_settings
 from app.services.journal import ai_prompt, curated_prompt, delete_entry, get_entry, journal_stats, upsert_entry
-from app.services.links import entity_ref, linked_entities, parse_link_names, resolve_names
+from app.services.links import entity_ref, link_targets, linked_entities
 from app.services.ollama import AIError
 from app.services.self_profile import SelfProfile, get_self_profile, save_self_profile
 from app.services.text import normalize
@@ -24,7 +24,7 @@ router = APIRouter(prefix="/api", tags=["diário e eu"], dependencies=[Depends(r
 
 
 def journal_out(db: Session, entry: JournalEntry) -> JournalOut:
-    _, missing = resolve_names(db, parse_link_names(entry.content))
+    targets, missing = link_targets(db, entry.content)
     return JournalOut(
         id=entry.id,
         day=entry.day,
@@ -34,6 +34,7 @@ def journal_out(db: Session, entry: JournalEntry) -> JournalOut:
         prompt=entry.prompt,
         tags=entry.tags or [],
         links=[EntityRefOut(**entity_ref(e)) for e in linked_entities(db, "journal", entry.id)],
+        link_targets={k: EntityRefOut(**v) for k, v in targets.items()},
         missing_links=missing,
         created_at=entry.created_at,
         updated_at=entry.updated_at,

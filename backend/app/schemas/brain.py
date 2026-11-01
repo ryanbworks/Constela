@@ -71,6 +71,8 @@ class NoteSummary(Schema):
 class NoteDetail(NoteSummary):
     body: str
     links: list[EntityRefOut]
+    # Nome citado em [[...]] (sem acentos, minúsculo) → entidade, para renderizar o texto.
+    link_targets: dict[str, EntityRefOut]
     missing_links: list[str]
     backlinks: list[BacklinkOut]
 
@@ -103,6 +105,7 @@ class JournalOut(Schema):
     prompt: str | None
     tags: list[str]
     links: list[EntityRefOut]
+    link_targets: dict[str, EntityRefOut]
     missing_links: list[str]
     created_at: datetime
     updated_at: datetime

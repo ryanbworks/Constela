@@ -57,10 +57,9 @@ def _name_index(db: Session) -> dict[str, list[tuple[int, Entity]]]:
     return index
 
 
-def resolve_names(db: Session, names: list[str]) -> tuple[list[Entity], list[str]]:
-    """Entidades citadas e nomes que não correspondem a nenhuma entidade."""
+def _resolve(db: Session, names: list[str]) -> tuple[dict[str, Entity], list[str]]:
     index = _name_index(db)
-    found: list[Entity] = []
+    mapping: dict[str, Entity] = {}
     missing: list[str] = []
     for name in names:
         options = index.get(normalize(name))
@@ -68,10 +67,24 @@ def resolve_names(db: Session, names: list[str]) -> tuple[list[Entity], list[str
             missing.append(name)
             continue
         options.sort(key=lambda item: (item[0], TYPE_PRIORITY.get(item[1].type, 9), -item[1].updated_at.timestamp()))
-        entity = options[0][1]
+        mapping[normalize(name)] = options[0][1]
+    return mapping, missing
+
+
+def resolve_names(db: Session, names: list[str]) -> tuple[list[Entity], list[str]]:
+    """Entidades citadas e nomes que não correspondem a nenhuma entidade."""
+    mapping, missing = _resolve(db, names)
+    found: list[Entity] = []
+    for entity in mapping.values():
         if entity not in found:
             found.append(entity)
     return found, missing
+
+
+def link_targets(db: Session, text: str | None) -> tuple[dict[str, dict], list[str]]:
+    """Para exibir o texto: nome citado (normalizado) → entidade, e nomes não encontrados."""
+    mapping, missing = _resolve(db, parse_link_names(text))
+    return {name: entity_ref(entity) for name, entity in mapping.items()}, missing
 
 
 def sync_links(db: Session, source_type: str, source_id: str, text: str | None) -> tuple[list[Entity], list[str]]:

@@ -26,6 +26,7 @@ def test_note_links_people_by_name_and_nickname(auth_client):
 
     assert {link["name"] for link in note["links"]} == {"Ana Souza", "Bruno"}
     assert note["missing_links"] == ["Carla"]
+    assert note["link_targets"]["aninha"]["id"] == ana["id"]
     assert {link["href"] for link in note["links"]} == {f"/pessoas/{ana['id']}", f"/pessoas/{bruno['id']}"}
 
     backlinks = auth_client.get(f"/api/backlinks/{ana['id']}").json()

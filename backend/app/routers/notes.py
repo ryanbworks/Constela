@@ -13,7 +13,7 @@ from app.deps import require_auth
 from app.models import Entity, Link, Note
 from app.schemas.brain import BacklinkOut, EntityRefOut, NoteCreate, NoteDetail, NotePage, NoteSummary, NoteUpdate, TagCount
 from app.schemas.common import OkResponse
-from app.services.links import backlinks, linked_entities, lookup, entity_ref, parse_link_names, resolve_names
+from app.services.links import backlinks, entity_ref, link_targets, linked_entities, lookup
 from app.services.notes import create_note, delete_note, update_note
 from app.services.text import clip, normalize
 
@@ -56,11 +56,12 @@ def note_summaries(db: Session, notes: list[Note]) -> list[NoteSummary]:
 
 
 def note_detail(db: Session, note: Note) -> NoteDetail:
-    _, missing = resolve_names(db, parse_link_names(note.body))
+    targets, missing = link_targets(db, note.body)
     return NoteDetail(
         **note_summaries(db, [note])[0].model_dump(),
         body=note.body,
         links=[EntityRefOut(**entity_ref(e)) for e in linked_entities(db, "note", note.id)],
+        link_targets={k: EntityRefOut(**v) for k, v in targets.items()},
         missing_links=missing,
         backlinks=[BacklinkOut(**b) for b in backlinks(db, note)],
     )
