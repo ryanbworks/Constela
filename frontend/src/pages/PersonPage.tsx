@@ -11,7 +11,9 @@ import { PeoplePicker } from "../components/PeoplePicker";
 import { PersonForm } from "../components/PersonForm";
 import { PersonQuestions } from "../components/PersonQuestions";
 import { PersonPortal } from "../components/PersonPortal";
+import { BacklinksPanel } from "../components/Backlinks";
 import { RecommendSheet } from "../components/RecommendSheet";
+import { RelatedItems } from "../components/RelatedItems";
 import { Avatar, Button, Checkbox, EmptyState, ErrorState, Input, Panel, Select, Skeleton, Spinner, Stamp, Tag, Textarea } from "../components/ui";
 import { api } from "../lib/api";
 import {
@@ -230,6 +232,8 @@ export function PersonPage() {
               <dd className="tabular text-[13.5px]">{formatDay(person.created_at.slice(0, 10))}</dd>
             </dl>
           </Panel>
+          <BacklinksPanel entityId={person.id} className="px-1" />
+          <RelatedItems type="person" id={person.id} className="px-1" />
           {person.photo_url && (
             <Button variant="ghost" size="sm" onClick={() => removePhoto.mutate(undefined)} icon={<X className="size-3.5" aria-hidden />}>
               Remover foto
