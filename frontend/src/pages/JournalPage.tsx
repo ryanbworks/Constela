@@ -86,7 +86,7 @@ function DayEditor({ day, today, onChangeDay }: { day: string; today: string; on
   const entry = useJournalEntry(day);
   const prompt = useJournalPrompt(day);
   const { data: ai } = useAIStatus();
-  const aiReady = Boolean(ai?.available && ai.model_installed);
+  const aiReady = Boolean(ai?.ready);
   const [content, setContent] = useState("");
   const [mood, setMood] = useState<number | null>(null);
   const [energy, setEnergy] = useState<number | null>(null);

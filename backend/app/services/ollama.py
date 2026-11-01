@@ -1,4 +1,4 @@
-"""Cliente assíncrono mínimo para a API do Ollama, com IA reserva opcional."""
+"""Cliente assíncrono mínimo para a API do Ollama: IA normal e, opcionalmente, o Boost."""
 
 from __future__ import annotations
 
@@ -86,9 +86,9 @@ class _ThinkFilter:
         return rest
 
 
-# ------------------------------------------------------------- principal e reserva
-# Endereço → instante (monotônico) até o qual a IA principal é considerada fora do ar.
-# Evita esperar o tempo de conexão a cada chamada enquanto o PC principal está desligado.
+# ---------------------------------------------------------------- normal e boost
+# Endereço → instante (monotônico) até o qual o Boost é considerado fora do ar.
+# Evita esperar o tempo de conexão a cada chamada enquanto o PC do Boost está desligado.
 _down_until: dict[str, float] = {}
 DOWN_SECONDS = 60.0
 
@@ -105,12 +105,13 @@ def _mark_up(url: str) -> None:
     _down_until.pop(url, None)
 
 
-def fallback_settings(settings: AISettings) -> AISettings | None:
-    """Configuração da IA reserva (mesmos parâmetros, outro endereço e modelo)."""
-    if not settings.fallback_url:
+def boost_settings(settings: AISettings, *, include_disabled: bool = False) -> AISettings | None:
+    """Configuração do Boost (mesmos parâmetros, outro endereço e modelo; sem limite de threads,
+    que é um ajuste de processador e não vale para GPU)."""
+    if not settings.boost_url or not (settings.boost_enabled or include_disabled):
         return None
     return settings.model_copy(
-        update={"ollama_url": settings.fallback_url, "model": settings.fallback_model or settings.model, "fallback_url": None, "fallback_model": None}
+        update={"ollama_url": settings.boost_url, "model": settings.boost_model or settings.model, "num_thread": None, "boost_url": None, "boost_model": None}
     )
 
 
@@ -120,38 +121,42 @@ def _unavailable(s: AISettings, exc: httpx.HTTPError) -> AIUnavailable:
 
 
 class OllamaClient:
-    """Fala com o Ollama configurado e, se houver, cai para a IA reserva.
+    """Fala com o Boost (se ligado) e, quando ele não responde, com a IA normal.
 
-    A reserva só entra quando a principal **não responde** (desligada, fora da rede) ou
-    não tem o modelo. Erros no meio de uma resposta, como tempo esgotado, não trocam de IA.
+    A IA normal assume quando o Boost **não responde** (PC desligado, fora da rede) ou não
+    tem o modelo. Erros no meio de uma resposta, como tempo esgotado, não trocam de IA.
     """
 
     def __init__(self, settings: AISettings, transport: httpx.AsyncBaseTransport | None = None):
         self.settings = settings
-        self.fallback = fallback_settings(settings)
+        self.boost = boost_settings(settings)
         # Qual configuração atendeu a última chamada (útil para registrar o modelo usado).
         self.active = settings
         self._transport = transport
+
+    @property
+    def active_kind(self) -> str:
+        return "boost" if self.boost is not None and self.active is self.boost else "normal"
 
     def _client(self, s: AISettings, read_timeout: float | None = None) -> httpx.AsyncClient:
         timeout = httpx.Timeout(connect=3.0, read=read_timeout or s.request_timeout, write=30.0, pool=5.0)
         return httpx.AsyncClient(base_url=s.ollama_url, timeout=timeout, transport=self._transport)
 
     def _candidates(self) -> list[AISettings]:
-        if self.fallback is None:
+        if self.boost is None:
             return [self.settings]
-        if _is_down(self.settings.ollama_url):
-            # Principal caiu há pouco: vai direto à reserva, mas tenta a principal se a reserva falhar.
-            return [self.fallback, self.settings]
-        return [self.settings, self.fallback]
+        if _is_down(self.boost.ollama_url):
+            # Boost caiu há pouco: vai direto à normal, mas tenta o Boost se a normal falhar.
+            return [self.settings, self.boost]
+        return [self.boost, self.settings]
 
     def _succeeded(self, s: AISettings) -> None:
         self.active = s
-        if s is self.settings:
+        if s is self.boost:
             _mark_up(s.ollama_url)
 
     def _failed(self, s: AISettings) -> None:
-        if s is self.settings and self.fallback is not None:
+        if s is self.boost:
             _mark_down(s.ollama_url)
 
     async def _run(self, op: Callable[[AISettings], Awaitable[T]]) -> T:
@@ -195,19 +200,25 @@ class OllamaClient:
         }
 
     async def status(self) -> dict[str, Any]:
-        """Estado da IA principal e, se configurada, da reserva."""
+        """Estado da IA normal e do Boost, e qual dos dois atende agora."""
         info = await self._status_of(self.settings)
-        info.update(fallback_url=None, fallback_model=None, fallback_available=None, fallback_model_installed=None, using_fallback=False)
-        if self.fallback is not None:
-            backup = await self._status_of(self.fallback)
-            primary_ok = info["available"] and info["model_installed"]
+        normal_ok = info["available"] and info["model_installed"]
+        boost = boost_settings(self.settings, include_disabled=True)
+        info.update(
+            boost_url=None, boost_model=None, boost_enabled=self.settings.boost_enabled, boost_available=None,
+            boost_model_installed=None, boost_models=[], boost_error=None,
+        )
+        boost_ok = False
+        if boost is not None:
+            state = await self._status_of(boost)
+            boost_ok = state["available"] and state["model_installed"]
             info.update(
-                fallback_url=self.fallback.ollama_url,
-                fallback_model=self.fallback.model,
-                fallback_available=backup["available"],
-                fallback_model_installed=backup["model_installed"],
-                using_fallback=bool(not primary_ok and backup["available"] and backup["model_installed"]),
+                boost_url=boost.ollama_url, boost_model=boost.model, boost_available=state["available"],
+                boost_model_installed=state["model_installed"], boost_models=state["models"], boost_error=state["error"],
             )
+        use_boost = boost_ok and self.settings.boost_enabled
+        info["active"] = "boost" if use_boost else "normal" if normal_ok else None
+        info["ready"] = bool(use_boost or normal_ok)
         return info
 
     # -------------------------------------------------------------------- chat

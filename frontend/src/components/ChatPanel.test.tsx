@@ -11,7 +11,7 @@ beforeEach(() => Object.defineProperty(HTMLElement.prototype, "scrollTo", { conf
 vi.mock("../lib/api", async (original) => ({ ...await original<object>(), streamChat: mocks.stream }));
 vi.mock("../lib/hooks", async (original) => ({
   ...await original<object>(),
-  useAIStatus: () => ({ data: { available: true, model_installed: true } }),
+  useAIStatus: () => ({ data: { available: true, model_installed: true, ready: true, active: "normal" } }),
   useConversation: () => ({ data: undefined, isLoading: false }),
   useConversations: () => ({ data: [] }),
   usePerson: () => ({ data: undefined }),

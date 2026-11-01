@@ -204,9 +204,14 @@ class AIStatus(Schema):
     error: str | None
     ollama_url: str
     is_local: bool
-    fallback_url: str | None = None
-    fallback_model: str | None = None
-    fallback_available: bool | None = None
-    fallback_model_installed: bool | None = None
-    # A principal está fora (ou sem o modelo) e a reserva está pronta: é ela que atende agora.
-    using_fallback: bool = False
+    boost_url: str | None = None
+    boost_model: str | None = None
+    boost_enabled: bool = True
+    boost_available: bool | None = None
+    boost_model_installed: bool | None = None
+    boost_models: list[str] = []
+    boost_error: str | None = None
+    # Quem atende agora: "boost", "normal" ou None (nenhuma IA pronta).
+    active: str | None = None
+    # Alguma IA está pronta para responder (a normal ou o Boost ligado).
+    ready: bool = False

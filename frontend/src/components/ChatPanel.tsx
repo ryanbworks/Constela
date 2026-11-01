@@ -53,7 +53,7 @@ export function ChatPanel({
   const { data: conversation, isLoading: loadingConversation } = useConversation(conversationId);
   const { data: ai } = useAIStatus();
   const streaming = messages.some((m) => m.streaming);
-  const aiOff = Boolean(ai && !(ai.available && ai.model_installed));
+  const aiOff = Boolean(ai && !ai.ready);
 
   // Carrega o histórico ao abrir uma conversa existente.
   const loadedRef = useRef<string | null>(null);

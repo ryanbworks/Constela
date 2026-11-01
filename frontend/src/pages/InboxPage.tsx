@@ -143,7 +143,7 @@ function QuickCapture() {
 
 function OpenItem({ item }: { item: InboxItem }) {
   const { data: ai } = useAIStatus();
-  const aiReady = Boolean(ai?.available && ai.model_installed);
+  const aiReady = Boolean(ai?.ready);
   const { data: available } = useInboxTypes();
   const canTask = available?.types.includes("task") ?? false;
   const [noteDraft, setNoteDraft] = useState<NoteDraft | null>(null);

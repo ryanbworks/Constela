@@ -420,11 +420,17 @@ export interface AIStatus {
   error: string | null;
   ollama_url: string;
   is_local: boolean;
-  fallback_url: string | null;
-  fallback_model: string | null;
-  fallback_available: boolean | null;
-  fallback_model_installed: boolean | null;
-  using_fallback: boolean;
+  boost_url: string | null;
+  boost_model: string | null;
+  boost_enabled: boolean;
+  boost_available: boolean | null;
+  boost_model_installed: boolean | null;
+  boost_models: string[];
+  boost_error: string | null;
+  /** Quem atende agora: o Boost, a Normal ou nenhuma. */
+  active: "boost" | "normal" | null;
+  /** Alguma IA está pronta para responder. */
+  ready: boolean;
 }
 
 export interface AISettings {
@@ -441,8 +447,9 @@ export interface AISettings {
   allow_remote: boolean;
   semantic_enabled: boolean;
   embed_model: string;
-  fallback_url: string | null;
-  fallback_model: string | null;
+  boost_url: string | null;
+  boost_model: string | null;
+  boost_enabled: boolean;
 }
 
 export interface SemanticCoverage {

@@ -39,7 +39,7 @@ export function MemoryCapture({
   const [extraction, setExtraction] = useState<Extraction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { data: ai } = useAIStatus();
-  const aiReady = Boolean(ai?.available && ai.model_installed);
+  const aiReady = Boolean(ai?.ready);
   const invalidate = useInvalidateData();
   const toast = useToast();
   const navigate = useNavigate();

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Download, HardDriveDownload, LoaderCircle, Monitor, Moon, RefreshCw, Smartphone, Sun, Trash2, Upload } from "lucide-react";
+import { Download, HardDriveDownload, Monitor, Moon, RefreshCw, Smartphone, Sun, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog, useToast } from "../components/overlays";
 import { Button, Checkbox, ErrorState, Field, Input, PageHeader, Panel, Select, Spinner } from "../components/ui";
@@ -72,58 +72,88 @@ function AISection() {
     if (settings.data) setDraft(settings.data);
   }, [settings.data]);
 
+  const saved = (value: AISettings, message: string) => {
+    client.setQueryData(keys.aiSettings, value);
+    client.invalidateQueries({ queryKey: keys.aiStatus });
+    toast({ title: message });
+  };
   const save = useMutation({
     mutationFn: (body: AISettings) => api.put<AISettings>("/ai/settings", body),
-    onSuccess: (saved) => {
-      client.setQueryData(keys.aiSettings, saved);
-      client.invalidateQueries({ queryKey: keys.aiStatus });
-      toast({ title: "Configurações da IA salvas" });
+    onSuccess: (value) => saved(value, "Configurações da IA salvas"),
+  });
+  // O liga/desliga do Boost salva na hora, sem passar pelo formulário.
+  const toggleBoost = useMutation({
+    mutationFn: (enabled: boolean) => api.put<AISettings>("/ai/settings", { ...settings.data, boost_enabled: enabled }),
+    onSuccess: (value) => {
+      saved(value, value.boost_enabled ? "Boost ligado" : "Boost desligado: usando a IA normal");
+      setDraft((d) => (d ? { ...d, boost_enabled: value.boost_enabled } : d));
     },
   });
 
   const s = status.data;
-  const ok = s?.available && s.model_installed;
   const set = <K extends keyof AISettings>(key: K, value: AISettings[K]) => setDraft((d) => (d ? { ...d, [key]: value } : d));
+  const boostConfigured = Boolean(settings.data?.boost_url);
 
   return (
     <Section
       id="s-ai"
       title="Inteligência artificial"
-      description="A IA roda no Ollama, neste computador ou em outro da sua rede. Com uma IA reserva configurada, ela atende sozinha quando a principal estiver desligada. Os celulares só conversam com a API, nunca com o modelo diretamente."
+      description="Duas IAs no Ollama: a Normal fica sempre disponível (ex.: o homelab) e o Boost é a mais rápida (ex.: a GPU do PC). Com o Boost ligado e respondendo, ele atende; se o PC estiver desligado, a Normal assume sozinha. Os celulares só conversam com a API, nunca com o modelo."
     >
-      <div className="flex flex-wrap items-center gap-3 rounded-ctl border border-line-soft px-4 py-3 mb-5">
-        {status.isFetching ? (
-          <LoaderCircle className="size-4 animate-spin text-text-3" aria-hidden />
-        ) : (
-          <span className={clsx("size-2.5 rounded-full", ok ? "bg-ok" : s?.using_fallback ? "bg-gold" : "bg-danger")} aria-hidden />
-        )}
-        <div className="flex-1 min-w-0 text-[14.5px]">
-          {s ? (
-            ok ? (
+      <div className="rounded-ctl border border-line-soft mb-5 divide-y divide-line-soft">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+          <p className="text-[14.5px]" aria-live="polite">
+            {status.isFetching && !s ? (
+              <span className="text-text-3">Verificando…</span>
+            ) : s?.active === "boost" ? (
               <>
-                Pronta: <span className="font-medium">{s.model}</span> <span className="text-text-3">· Ollama {s.version}</span>
+                Atendendo agora: <span className="font-semibold text-gold-fg">⚡ Boost</span>
               </>
-            ) : s.using_fallback ? (
+            ) : s?.active === "normal" ? (
               <>
-                Principal fora do ar. Usando a reserva: <span className="font-medium">{s.fallback_model}</span>
-                <span className="block text-[13px] text-text-3">{s.error}</span>
+                Atendendo agora: <span className="font-semibold">Normal</span>
               </>
             ) : (
-              <span className="text-danger">{s.error}</span>
-            )
-          ) : (
-            <span className="text-text-3">Verificando…</span>
-          )}
-          {s?.fallback_url && !s.using_fallback && (
-            <span className="block text-[13px] text-text-3">
-              Reserva: {s.fallback_model} ·{" "}
-              {s.fallback_available ? (s.fallback_model_installed ? "pronta" : "modelo não instalado") : "indisponível agora"}
-            </span>
-          )}
+              <span className="text-danger">Nenhuma IA disponível agora</span>
+            )}
+          </p>
+          <Button size="sm" variant="ghost" onClick={() => status.refetch()} loading={status.isFetching} icon={<RefreshCw className="size-3.5" aria-hidden />}>
+            Testar conexão
+          </Button>
         </div>
-        <Button size="sm" variant="ghost" onClick={() => status.refetch()} icon={<RefreshCw className="size-3.5" aria-hidden />}>
-          Testar conexão
-        </Button>
+        <AIRow
+          label="⚡ Boost"
+          active={s?.active === "boost"}
+          configured={boostConfigured}
+          state={!s?.boost_url ? "none" : !s.boost_enabled ? "off" : s.boost_available && s.boost_model_installed ? "ok" : "error"}
+          model={s?.boost_model ?? settings.data?.boost_model ?? null}
+          url={s?.boost_url ?? null}
+          error={s?.boost_available === false ? "PC desligado ou Ollama fechado" : s?.boost_error ?? null}
+          action={
+            boostConfigured && (
+              <label className="inline-flex items-center gap-2 text-[13.5px] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={settings.data?.boost_enabled ?? true}
+                  disabled={toggleBoost.isPending}
+                  onChange={(e) => toggleBoost.mutate(e.target.checked)}
+                  className="size-4 accent-[var(--gold-fg)]"
+                />
+                {settings.data?.boost_enabled ? "Ligado" : "Desligado"}
+              </label>
+            )
+          }
+        />
+        <AIRow
+          label="Normal"
+          active={s?.active === "normal"}
+          configured
+          state={!s ? "none" : s.available && s.model_installed ? "ok" : "error"}
+          model={s?.model ?? settings.data?.model ?? null}
+          url={s?.ollama_url ?? null}
+          error={s && !(s.available && s.model_installed) ? s.error : null}
+        />
       </div>
 
       {settings.error && <ErrorState error={settings.error} />}
@@ -137,29 +167,30 @@ function AISection() {
             save.mutate(draft);
           }}
         >
-          <Field label="Modelo principal" hint={s?.models.length ? "Modelos instalados no Ollama principal." : "Ex.: qwen3:4b (instale com: ollama pull qwen3:4b)"}>
-            {(id) =>
-              s?.models.length ? (
-                <Select id={id} value={draft.model} onChange={(e) => set("model", e.target.value)}>
-                  {!s.models.includes(draft.model) && <option value={draft.model}>{draft.model} (não instalado)</option>}
-                  {s.models.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </Select>
-              ) : (
-                <Input id={id} value={draft.model} onChange={(e) => set("model", e.target.value)} />
-              )
-            }
-          </Field>
-          <Field label="Endereço do Ollama principal">{(id) => <Input id={id} value={draft.ollama_url} onChange={(e) => set("ollama_url", e.target.value)} className="tabular" />}</Field>
-          <Field label="Threads do processador" hint="Vazio = automático. No Xeon E5-2699 v3, 16 a 18 costuma render bem.">
-            {(id) => (
-              <Input id={id} inputMode="numeric" value={draft.num_thread ?? ""} onChange={(e) => set("num_thread", e.target.value ? Number(e.target.value.replace(/\D/g, "")) : null)} className="tabular" />
-            )}
-          </Field>
-          <Field label="Contexto (tokens)" hint="Mais contexto = mais memórias por pergunta, porém mais lento e mais RAM.">
+          <fieldset className="sm:col-span-2 grid gap-4 sm:grid-cols-2 rounded-ctl border border-line-soft px-4 pt-2 pb-4">
+            <legend className="px-1 text-[14px] font-semibold text-gold-fg">⚡ Boost (opcional, o mais rápido)</legend>
+            <Field label="Endereço do Boost" hint="Ex.: http://127.0.0.1:11434 se o Mental roda no próprio PC. Vazio = sem Boost.">
+              {(id) => <Input id={id} value={draft.boost_url ?? ""} onChange={(e) => set("boost_url", e.target.value || null)} placeholder="http://…:11434" className="tabular" />}
+            </Field>
+            <Field label="Modelo do Boost" hint={s?.boost_models.length ? "Modelos instalados no Boost." : "Ex.: qwen3.5:9b"}>
+              {(id) => <ModelPicker id={id} value={draft.boost_model ?? ""} models={s?.boost_models ?? []} onChange={(v) => set("boost_model", v || null)} placeholder={draft.model} />}
+            </Field>
+          </fieldset>
+
+          <fieldset className="sm:col-span-2 grid gap-4 sm:grid-cols-2 rounded-ctl border border-line-soft px-4 pt-2 pb-4">
+            <legend className="px-1 text-[14px] font-semibold">Normal (sempre disponível)</legend>
+            <Field label="Endereço da Normal">{(id) => <Input id={id} value={draft.ollama_url} onChange={(e) => set("ollama_url", e.target.value)} className="tabular" />}</Field>
+            <Field label="Modelo da Normal" hint={s?.models.length ? "Modelos instalados na Normal." : "Ex.: qwen3:4b (instale com: ollama pull qwen3:4b)"}>
+              {(id) => <ModelPicker id={id} value={draft.model} models={s?.models ?? []} onChange={(v) => set("model", v)} />}
+            </Field>
+            <Field label="Threads do processador" hint="Só para a Normal (o Boost usa a GPU). Vazio = automático.">
+              {(id) => (
+                <Input id={id} inputMode="numeric" value={draft.num_thread ?? ""} onChange={(e) => set("num_thread", e.target.value ? Number(e.target.value.replace(/\D/g, "")) : null)} className="tabular" />
+              )}
+            </Field>
+          </fieldset>
+
+          <Field label="Contexto (tokens)" hint="Mais contexto = mais memórias por pergunta, porém mais lento e mais memória.">
             {(id) => (
               <Select id={id} value={draft.num_ctx} onChange={(e) => set("num_ctx", Number(e.target.value))}>
                 {[2048, 4096, 6144, 8192].map((n) => (
@@ -176,21 +207,12 @@ function AISection() {
           <Field label="Tempo limite (segundos)">
             {(id) => <Input id={id} type="number" min={10} max={3600} value={draft.request_timeout} onChange={(e) => set("request_timeout", Number(e.target.value))} className="tabular" />}
           </Field>
-          <fieldset className="sm:col-span-2 grid gap-4 sm:grid-cols-2 rounded-ctl border border-line-soft px-4 pt-2 pb-4">
-            <legend className="px-1 text-[13.5px] font-medium text-text-2">IA reserva (opcional)</legend>
-            <Field label="Endereço da reserva" hint="Ex.: http://10.0.0.33:11434. Vazio = sem reserva.">
-              {(id) => <Input id={id} value={draft.fallback_url ?? ""} onChange={(e) => set("fallback_url", e.target.value || null)} placeholder="http://…:11434" className="tabular" />}
-            </Field>
-            <Field label="Modelo da reserva" hint="Vazio = o mesmo nome do modelo principal.">
-              {(id) => <Input id={id} value={draft.fallback_model ?? ""} onChange={(e) => set("fallback_model", e.target.value || null)} placeholder={draft.model} />}
-            </Field>
-          </fieldset>
           <div className="sm:col-span-2 flex flex-col gap-3">
-            <Checkbox checked={draft.think} onChange={(v) => set("think", v)} label="Modo de raciocínio do Qwen (mais preciso em perguntas difíceis, bem mais lento na CPU)" />
+            <Checkbox checked={draft.think} onChange={(v) => set("think", v)} label="Modo de raciocínio do Qwen (mais preciso em perguntas difíceis, bem mais lento)" />
             <Checkbox
               checked={draft.allow_remote}
               onChange={(v) => set("allow_remote", v)}
-              label="Permitir Ollama em outro computador (autoriza enviar trechos das suas memórias para esse endereço)"
+              label="Permitir Ollama em outro computador (autoriza enviar trechos das suas memórias para esses endereços)"
             />
           </div>
           {save.error && <p className="sm:col-span-2 text-danger text-[14.5px]">{save.error.message}</p>}
@@ -202,6 +224,49 @@ function AISection() {
         </form>
       )}
     </Section>
+  );
+}
+
+function AIRow({ label, active, configured, state, model, url, error, action }: {
+  label: string;
+  active: boolean;
+  configured: boolean;
+  state: "ok" | "off" | "error" | "none";
+  model: string | null;
+  url: string | null;
+  error: string | null;
+  action?: ReactNode;
+}) {
+  const stateLabel = { ok: "pronto", off: "desligado", error: "indisponível", none: configured ? "verificando…" : "não configurado" }[state];
+  return (
+    <div className={clsx("flex flex-wrap items-center gap-3 px-4 py-3", active && "bg-surface-2")}>
+      <span className={clsx("size-2.5 rounded-full shrink-0", state === "ok" ? "bg-ok" : state === "error" ? "bg-danger" : "bg-text-3")} aria-hidden />
+      <div className="flex-1 min-w-0">
+        <p className="text-[14.5px]">
+          <span className="font-semibold">{label}</span>
+          {model && configured && <span className="text-text-2"> · {model}</span>}
+          <span className="text-text-3"> · {stateLabel}</span>
+        </p>
+        {url && <p className="tabular text-[12.5px] text-text-3 truncate">{url}</p>}
+        {error && state === "error" && <p className="text-[12.5px] text-danger">{error}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function ModelPicker({ id, value, models, onChange, placeholder }: { id: string; value: string; models: string[]; onChange: (value: string) => void; placeholder?: string }) {
+  if (!models.length) return <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />;
+  return (
+    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+      {value && !models.includes(value) && <option value={value}>{value} (não instalado)</option>}
+      {!value && <option value="">{placeholder ? `Mesmo da Normal (${placeholder})` : "Escolha um modelo"}</option>}
+      {models.map((m) => (
+        <option key={m} value={m}>
+          {m}
+        </option>
+      ))}
+    </Select>
   );
 }
 

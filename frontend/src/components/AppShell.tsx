@@ -111,15 +111,17 @@ function Brand({ compact }: { compact?: boolean }) {
 function AIStatusDot() {
   const { data } = useAIStatus();
   if (!data) return null;
-  const ok = data.available && data.model_installed;
+  const ok = data.ready;
+  const boost = data.active === "boost";
+  const label = boost ? `⚡ Boost · ${data.boost_model}` : `IA normal · ${data.model}`;
   return (
     <span
-      className="inline-flex items-center gap-2 text-[13px] text-text-3"
-      title={ok ? `IA pronta: ${data.model}` : data.error ?? "IA indisponível"}
+      className={clsx("inline-flex items-center gap-2 text-[13px]", boost ? "text-gold-fg" : "text-text-3")}
+      title={ok ? `Atendendo: ${label}` : data.error ?? "IA indisponível"}
     >
-      <span className={clsx("size-2 rounded-full", ok ? "bg-ok" : "bg-danger")} aria-hidden />
-      <span className="hidden xl:inline">{ok ? `IA local · ${data.model}` : "IA indisponível"}</span>
-      <span className="sr-only xl:hidden">{ok ? "IA pronta" : "IA indisponível"}</span>
+      <span className={clsx("size-2 rounded-full", ok ? (boost ? "bg-gold" : "bg-ok") : "bg-danger")} aria-hidden />
+      <span className="hidden xl:inline">{ok ? label : "IA indisponível"}</span>
+      <span className="sr-only xl:hidden">{ok ? `IA pronta: ${label}` : "IA indisponível"}</span>
     </span>
   );
 }
