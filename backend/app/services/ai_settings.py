@@ -29,6 +29,9 @@ class AISettings(BaseModel):
     request_timeout: int = Field(300, ge=10, le=3600)
     # Autorização explícita para enviar dados a um Ollama fora desta máquina.
     allow_remote: bool = False
+    # Busca por significado: modelo de embeddings do Ollama (ex.: nomic-embed-text, bge-m3).
+    semantic_enabled: bool = True
+    embed_model: str = Field("nomic-embed-text", min_length=1, max_length=200)
 
     @field_validator("ollama_url")
     @classmethod

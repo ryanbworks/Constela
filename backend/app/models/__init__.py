@@ -1,6 +1,7 @@
 """Modelos ORM. Importar este pacote registra todas as tabelas em ``Base.metadata``."""
 
 from app.models.ai import AppSetting, Conflict, Conversation, Extraction, Message
+from app.models.embedding import Embedding
 from app.models.entity import Attribute, Entity, Person
 from app.models.gift import Gift
 from app.models.memory import Memory, MemoryEntity, MemoryRevision
@@ -12,6 +13,7 @@ __all__ = [
     "Attribute",
     "Conflict",
     "Conversation",
+    "Embedding",
     "Entity",
     "Extraction",
     "Gift",

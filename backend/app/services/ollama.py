@@ -182,6 +182,38 @@ class OllamaClient:
             raise AIError(f"Falha na comunicação com o Ollama: {exc}") from exc
         return strip_thinking(content)
 
+    async def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
+        """Vetores semânticos para ``texts`` (endpoint ``/api/embed`` do Ollama)."""
+        model = model or self.settings.embed_model
+        if not texts:
+            return []
+        try:
+            async with self._client() as client:
+                response = await client.post(
+                    "/api/embed", json={"model": model, "input": texts, "keep_alive": self.settings.keep_alive}
+                )
+                self._raise_for(response, model)
+                vectors = response.json().get("embeddings")
+        except httpx.ConnectError as exc:
+            raise AIUnavailable(f"Ollama indisponível em {self.settings.ollama_url}.") from exc
+        except httpx.TimeoutException as exc:
+            raise AIError("O modelo de embeddings demorou demais para responder.") from exc
+        except httpx.HTTPError as exc:
+            raise AIError(f"Falha na comunicação com o Ollama: {exc}") from exc
+        except ValueError as exc:
+            raise AIError("O Ollama devolveu embeddings em formato inválido.") from exc
+        if not isinstance(vectors, list) or len(vectors) != len(texts):
+            raise AIError("O Ollama devolveu uma quantidade inesperada de embeddings.")
+        return vectors
+
+    async def installed_models(self) -> list[str]:
+        try:
+            async with self._client(read_timeout=5) as client:
+                tags = (await client.get("/api/tags")).json()
+        except (httpx.HTTPError, ValueError):
+            return []
+        return sorted(m.get("name", "") for m in tags.get("models", []))
+
     async def chat_stream(self, messages: list[dict]) -> AsyncIterator[str]:
         """Gera a resposta em pedaços, à medida que o modelo produz os tokens."""
         think_filter = _ThinkFilter()
