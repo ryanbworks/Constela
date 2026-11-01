@@ -23,3 +23,4 @@ frontend/.env.local
 
 # Build incremental do TypeScript
 *.tsbuildinfo
+.impeccable/hook.cache.json
