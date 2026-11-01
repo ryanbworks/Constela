@@ -10,7 +10,7 @@ type Series = "mood" | "energy";
  * um traço na linha de base. Cada barra tem dica ao passar o mouse/tocar e há uma
  * tabela equivalente para leitores de tela.
  */
-export function MoodChart({ stats, onSelectDay }: { stats: JournalStats; onSelectDay?: (day: string) => void }) {
+export function MoodChart({ stats, onSelectDay, endLabel = "hoje" }: { stats: JournalStats; onSelectDay?: (day: string) => void; endLabel?: string }) {
   const [hover, setHover] = useState<{ series: Series; index: number } | null>(null);
   const rows: { series: Series; title: string; labels: string[]; avg: number | null }[] = [
     { series: "mood", title: "Humor", labels: MOOD_LABELS, avg: stats.mood_avg },
@@ -83,7 +83,7 @@ export function MoodChart({ stats, onSelectDay }: { stats: JournalStats; onSelec
       ))}
       <div className="flex justify-between tabular text-[11.5px] text-text-3 -mt-2" aria-hidden>
         <span>{formatDay(stats.series[0].day, false)}</span>
-        <span>hoje</span>
+        <span>{endLabel}</span>
       </div>
       <table className="sr-only">
         <caption>Humor e energia por dia (1 a 5)</caption>

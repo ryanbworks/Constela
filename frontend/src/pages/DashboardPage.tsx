@@ -7,6 +7,7 @@ import { MagnitudeKey } from "../components/MagnitudeKey";
 import { MemoryRow } from "../components/MemoryRow";
 import { PersonForm } from "../components/PersonForm";
 import { SkyStrip } from "../components/SkyStrip";
+import { TodayPanel } from "../components/TodayPanel";
 import { Avatar, Button, EmptyState, ErrorState, Panel, SectionTitle, Skeleton } from "../components/ui";
 import { api } from "../lib/api";
 import { daysUntilLabel, formatDay, plural } from "../lib/format";
@@ -55,6 +56,8 @@ export function DashboardPage() {
           </Button>
         </div>
       </header>
+
+      <TodayPanel />
 
       {empty ? (
         <EmptyState

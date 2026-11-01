@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
   BookOpen,
+  CalendarRange,
   CircleUserRound,
   FolderKanban,
   Goal,
@@ -17,6 +18,7 @@ import {
   Scale,
   Search,
   Settings,
+  Signpost,
   StickyNote,
   Users,
   type LucideIcon,
@@ -67,6 +69,8 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
       { to: "/eu", label: "Eu", icon: CircleUserRound },
       { to: "/diario", label: "Diário", icon: NotebookPen },
       { to: "/metas", label: "Metas e hábitos", icon: Goal },
+      { to: "/decisoes", label: "Decisões", icon: Signpost },
+      { to: "/revisoes", label: "Revisões", icon: CalendarRange },
     ],
   },
   {
