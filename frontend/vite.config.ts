@@ -20,11 +20,17 @@ export default defineConfig(({ mode }) => {
         manifest: {
           name: "Mental — Segundo Cérebro",
           short_name: "Mental",
-          description: "Sua memória pessoal sobre pessoas, com IA local.",
+          description: "Seu segundo cérebro: pessoas, notas, diário e metas, com IA local.",
           lang: "pt-BR",
           start_url: "/",
           scope: "/",
           display: "standalone",
+          // Compartilhar um link ou texto de qualquer app do celular manda direto para a caixa de entrada.
+          share_target: {
+            action: "/compartilhar",
+            method: "GET",
+            params: { title: "title", text: "text", url: "url" },
+          },
           orientation: "any",
           background_color: "#0F1A33",
           theme_color: "#0B1428",
