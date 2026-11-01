@@ -20,3 +20,6 @@ frontend/.env.local
 .impeccable/review/
 .impeccable/live/
 .impeccable/config.local.json
+
+# Build incremental do TypeScript
+*.tsbuildinfo
