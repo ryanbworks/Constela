@@ -142,6 +142,7 @@ class PositionsUpdate(Schema):
 def graph(db: Session = Depends(get_db)) -> GraphOut:
     people = db.scalars(select(Person).order_by(Person.created_at)).all()
     edges = db.scalars(select(Relationship).order_by(Relationship.created_at)).all()
+    node_ids = {p.id for p in people}
     return GraphOut(
         nodes=[
             GraphNode(
@@ -158,6 +159,7 @@ def graph(db: Session = Depends(get_db)) -> GraphOut:
             )
             for p in people
         ],
+        # Só arestas entre estrelas presentes no mapa (outros tipos de entidade têm telas próprias).
         edges=[
             GraphEdge(
                 id=r.id,
@@ -169,6 +171,7 @@ def graph(db: Session = Depends(get_db)) -> GraphOut:
                 status=r.status,
             )
             for r in edges
+            if r.source_id in node_ids and r.target_id in node_ids
         ],
     )
 

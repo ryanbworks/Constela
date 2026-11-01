@@ -210,6 +210,16 @@ def register_fact_renderer(owner_type: str, renderer: FactRenderer) -> None:
     FACT_RENDERERS[owner_type] = renderer
 
 
+# Provedores extras de contexto (notas, diário, perfil "Eu"...): recebem a pergunta e as
+# palavras-chave e acrescentam fatos ao construtor.
+ContextProvider = Callable[["_Builder", Session, str, list[str]], None]
+CONTEXT_PROVIDERS: list[ContextProvider] = []
+
+
+def register_context_provider(provider: ContextProvider) -> None:
+    CONTEXT_PROVIDERS.append(provider)
+
+
 MAX_RELATED_PEOPLE = 2
 
 
@@ -327,5 +337,9 @@ def build_context(
                 f"Próximo aniversário de {person.name}: {_date_br(nxt)} (em {(nxt - today).days} dias)",
                 [person.id],
             )
+
+    # 6. Outros módulos: notas, diário, perfil "Eu", metas...
+    for provider in CONTEXT_PROVIDERS:
+        provider(builder, db, question, words)
 
     return Context(facts=builder.facts, people=people, notes=notes)

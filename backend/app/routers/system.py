@@ -13,10 +13,11 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import get_db
 from app.deps import require_auth
-from app.models import Attribute, Gift, Memory, Person, Relationship
+from app.models import Attribute, Gift, JournalEntry, Link, Memory, Note, Person, Relationship
 from app.schemas.common import OkResponse, Schema
 from app.services import backup as backups
 from app.services import demo
+from app.services.self_profile import get_self_profile
 from app.services.serializers import birth
 
 router = APIRouter(prefix="/api", tags=["sistema"], dependencies=[Depends(require_auth)])
@@ -152,6 +153,37 @@ def export_json(db: Session = Depends(get_db)) -> Response:
             }
             for m in db.scalars(select(Memory).order_by(Memory.created_at))
         ],
+        "notes": [
+            {
+                "id": n.id,
+                "title": n.name,
+                "kind": n.kind,
+                "body": n.body,
+                "tags": n.tags,
+                "pinned": n.pinned,
+                "archived": n.archived,
+                "source_url": n.source_url,
+                "created_at": n.created_at.isoformat(),
+                "updated_at": n.updated_at.isoformat(),
+            }
+            for n in db.scalars(select(Note).order_by(Note.created_at))
+        ],
+        "journal": [
+            {
+                "day": e.day.isoformat(),
+                "content": e.content,
+                "mood": e.mood,
+                "energy": e.energy,
+                "prompt": e.prompt,
+                "tags": e.tags,
+            }
+            for e in db.scalars(select(JournalEntry).order_by(JournalEntry.day))
+        ],
+        "links": [
+            {"source_type": link.source_type, "source_id": link.source_id, "target_id": link.target_id}
+            for link in db.scalars(select(Link))
+        ],
+        "self_profile": get_self_profile(db).model_dump(),
     }
     filename = f"segundo-cerebro-{datetime.now():%Y%m%d}.json"
     return Response(
