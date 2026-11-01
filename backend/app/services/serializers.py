@@ -136,8 +136,11 @@ def person_detail(db: Session, person: Person) -> PersonDetail:
     open_conflicts = db.scalar(
         select(func.count()).select_from(Conflict).where(Conflict.entity_id == person.id, Conflict.status == "open")
     )
+    from app.services.growth import contact_info  # import tardio: evita ciclo de importação
+
     return PersonDetail(
         **summary.model_dump(),
+        **contact_info(db, person),
         current_age=current_age,
         next_birthday_age=birthday_age,
         description=person.description,

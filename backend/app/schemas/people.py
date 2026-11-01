@@ -62,6 +62,9 @@ class PersonUpdate(Schema):
     notes: LongText | None = None
     is_favorite: bool | None = None
     attributes: list["AttributeCreate"] | None = Field(None, max_length=100)
+    # "Quero falar a cada N dias" (vazio = sem lembrete) e último contato informado.
+    contact_every_days: int | None = Field(None, ge=1, le=730)
+    last_contact_on: date | None = None
 
 
 class AttributeCreate(Schema):
@@ -193,6 +196,10 @@ class PersonDetail(PersonSummary):
     relationships: list[PersonConnection]
     gifts: list[GiftOut]
     open_conflicts: int
+    contact_every_days: int | None = None
+    last_contact: date | None = None
+    days_since_contact: int | None = None
+    contact_overdue_days: int | None = None
 
 
 class CategoryCount(Schema):
