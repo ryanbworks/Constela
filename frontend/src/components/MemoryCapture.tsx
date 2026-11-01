@@ -71,6 +71,7 @@ export function MemoryCapture({
       celebrateConstellation(memory.people.map((p) => p.name));
       await invalidate();
       toast({ title: "Memória registrada" });
+      options.onSaved?.({ memoryId: memory.id });
       onOpenChange(false);
     },
     onError: (e: Error) => setError(e.message),
@@ -106,6 +107,7 @@ export function MemoryCapture({
         .filter(Boolean)
         .join(" · "),
     });
+    options.onSaved?.({ memoryId: result.memory_id });
     onOpenChange(false);
     const first = result.created_people[0] ?? result.linked_people[0];
     if (result.conflicts) navigate("/revisar");

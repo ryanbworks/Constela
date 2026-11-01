@@ -16,6 +16,7 @@ import type {
   Backlink,
   EntityRef,
   Graph,
+  InboxItem,
   JournalEntry,
   JournalPage,
   JournalPrompt,
@@ -68,6 +69,9 @@ export const keys = {
   journalStats: (days: number) => ["journal-stats", days] as const,
   journalPrompt: (day: string) => ["journal-prompt", day] as const,
   self: ["self"] as const,
+  inbox: (status: string) => ["inbox", status] as const,
+  inboxCount: ["inbox-count"] as const,
+  inboxTypes: ["inbox-types"] as const,
 };
 
 export function useAuthStatus() {
@@ -309,11 +313,25 @@ export function useSelfProfile() {
   return useQuery({ queryKey: keys.self, queryFn: () => api.get<SelfProfile>("/self") });
 }
 
+// --------------------------------------------------------- caixa de entrada
+export function useInbox(status: "open" | "processed" = "open") {
+  return useQuery({ queryKey: keys.inbox(status), queryFn: () => api.get<InboxItem[]>(`/inbox${qs({ status })}`) });
+}
+
+export function useInboxCount() {
+  return useQuery({ queryKey: keys.inboxCount, queryFn: () => api.get<{ open: number }>("/inbox/count"), refetchOnWindowFocus: true });
+}
+
+/** Destinos disponíveis para itens da caixa de entrada (dependem dos módulos ativos). */
+export function useInboxTypes() {
+  return useQuery({ queryKey: keys.inboxTypes, queryFn: () => api.get<{ types: string[] }>("/inbox/types"), staleTime: Infinity });
+}
+
 /** Invalida tudo que depende de pessoas/memórias depois de uma alteração. */
 export function useInvalidateData() {
   const client = useQueryClient();
   return () => {
-    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self"];
+    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self", "inbox", "inbox-count"];
     return Promise.all(roots.map((root) => client.invalidateQueries({ queryKey: [root] })));
   };
 }

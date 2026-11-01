@@ -8,6 +8,7 @@ import { onUnauthorized } from "./lib/api";
 import { keys, useAuthStatus } from "./lib/hooks";
 import { ChatPage } from "./pages/ChatPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { InboxPage } from "./pages/InboxPage";
 import { JournalPage } from "./pages/JournalPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MemoriesPage } from "./pages/MemoriesPage";
@@ -17,6 +18,7 @@ import { PeoplePage } from "./pages/PeoplePage";
 import { PersonPage } from "./pages/PersonPage";
 import { ReviewPage } from "./pages/ReviewPage";
 import { SelfPage } from "./pages/SelfPage";
+import { SharePage } from "./pages/SharePage";
 import { SettingsPage } from "./pages/SettingsPage";
 
 // O mapa (React Flow) é carregado só quando aberto, para o app iniciar mais rápido no celular.
@@ -84,6 +86,8 @@ const router = createBrowserRouter([
           </Suspense>
         ),
       },
+      { path: "entrada", element: <InboxPage /> },
+      { path: "compartilhar", element: <SharePage /> },
       { path: "notas", element: <NotesPage /> },
       { path: "notas/:id", element: <NotePage /> },
       { path: "diario", element: <JournalPage /> },

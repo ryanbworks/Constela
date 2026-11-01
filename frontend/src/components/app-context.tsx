@@ -6,6 +6,8 @@ export interface CaptureOptions {
   text?: string;
   /** Abre direto a revisão de uma interpretação pendente. */
   extractionId?: string;
+  /** Chamado depois de salvar (memória criada ou perfil atualizado). */
+  onSaved?: (result: { memoryId: string | null }) => void;
 }
 
 export interface AppActions {

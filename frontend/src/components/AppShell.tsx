@@ -4,6 +4,7 @@ import {
   BookOpen,
   CircleUserRound,
   House,
+  Inbox,
   LogOut,
   Menu,
   MessageCircle,
@@ -21,7 +22,7 @@ import {
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { api } from "../lib/api";
-import { useAIStatus, useAuthStatus, useDashboard, useIsDesktop } from "../lib/hooks";
+import { useAIStatus, useAuthStatus, useDashboard, useInboxCount, useIsDesktop } from "../lib/hooks";
 import { AppActionsContext, type AppActions, type CaptureOptions } from "./app-context";
 import { ChatPanel } from "./ChatPanel";
 import { CommandSearch } from "./CommandSearch";
@@ -36,7 +37,7 @@ interface NavItem {
   label: string;
   icon: LucideIcon;
   end?: boolean;
-  badge?: "review";
+  badge?: "review" | "inbox";
 }
 
 // Grupos da navegação: pessoas (o núcleo original), o segundo cérebro e o desenvolvimento pessoal.
@@ -52,7 +53,10 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
   },
   {
     label: "Segundo cérebro",
-    items: [{ to: "/notas", label: "Notas", icon: StickyNote }],
+    items: [
+      { to: "/entrada", label: "Caixa de entrada", icon: Inbox, badge: "inbox" },
+      { to: "/notas", label: "Notas", icon: StickyNote },
+    ],
   },
   {
     label: "Você",
@@ -120,6 +124,8 @@ export function AppShell() {
   const { data: auth } = useAuthStatus();
   const { data: dashboard } = useDashboard();
   const reviewCount = (dashboard?.open_conflicts ?? 0) + (dashboard?.pending_extractions ?? 0);
+  const { data: inbox } = useInboxCount();
+  const inboxCount = inbox?.open ?? 0;
 
   const [capture, setCapture] = useState<{ open: boolean; options: CaptureOptions }>({ open: false, options: {} });
   const [searchOpen, setSearchOpen] = useState(false);
@@ -220,6 +226,11 @@ export function AppShell() {
                         {reviewCount}
                       </span>
                     )}
+                    {item.badge === "inbox" && inboxCount > 0 && (
+                      <span className="tabular text-[12px] rounded-full bg-surface-3 text-text-2 px-2 py-px" aria-label={`${inboxCount} itens na caixa de entrada`}>
+                        {inboxCount}
+                      </span>
+                    )}
                   </NavLink>
                 ))}
               </div>
@@ -313,6 +324,7 @@ export function AppShell() {
                   <item.icon className="size-5 text-text-2" aria-hidden />
                   <span className="flex-1">{item.label}</span>
                   {item.badge === "review" && reviewCount > 0 && <span className="tabular text-[13px] rounded-full bg-gold-soft text-gold-fg px-2">{reviewCount}</span>}
+                  {item.badge === "inbox" && inboxCount > 0 && <span className="tabular text-[13px] rounded-full bg-surface-3 text-text-2 px-2">{inboxCount}</span>}
                 </NavLink>
               ))}
             </div>

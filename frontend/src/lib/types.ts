@@ -569,3 +569,28 @@ export interface SelfProfile {
   growth_areas: string[];
   life_areas: string[];
 }
+
+// --------------------------------------------------------- caixa de entrada
+export type InboxType = "note" | "idea" | "reference" | "reflection" | "journal" | "memory" | "task";
+
+export interface InboxSuggestion {
+  type: InboxType;
+  title: string;
+  tags: string[];
+  reason: string;
+  people: { id: string; name: string }[];
+}
+
+export interface InboxItem {
+  id: string;
+  content: string;
+  title: string | null;
+  url: string | null;
+  source: "manual" | "share";
+  status: "open" | "processed";
+  suggestion: InboxSuggestion | null;
+  processed_type: string | null;
+  processed_id: string | null;
+  created_at: string;
+  processed_at: string | null;
+}
