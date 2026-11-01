@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import get_db
 from app.deps import require_auth
-from app.models import Attribute, Gift, JournalEntry, Link, Memory, Note, Person, Relationship
+from app.models import Attribute, Gift, Goal, Habit, JournalEntry, Link, Memory, Note, Person, Project, Relationship, Task
 from app.schemas.common import OkResponse, Schema
 from app.services import backup as backups
 from app.services import demo
@@ -118,6 +118,8 @@ def export_json(db: Session = Depends(get_db)) -> Response:
                 "description": p.description,
                 "notes": p.notes,
                 "birth": birth(p).model_dump() if birth(p) else None,
+                "contact_every_days": p.contact_every_days,
+                "last_contact_on": p.last_contact_on.isoformat() if p.last_contact_on else None,
                 "source": p.source,
             }
             for p in people
@@ -184,6 +186,35 @@ def export_json(db: Session = Depends(get_db)) -> Response:
             for link in db.scalars(select(Link))
         ],
         "self_profile": get_self_profile(db).model_dump(),
+        "projects": [
+            {
+                "id": p.id, "name": p.name, "kind": p.kind, "status": p.status, "life_area": p.life_area,
+                "description": p.description, "due_on": p.due_on.isoformat() if p.due_on else None,
+            }
+            for p in db.scalars(select(Project).order_by(Project.created_at))
+        ],
+        "tasks": [
+            {
+                "title": t.title, "notes": t.notes, "project_id": t.project_id, "done": t.done,
+                "due_on": t.due_on.isoformat() if t.due_on else None,
+            }
+            for t in db.scalars(select(Task).order_by(Task.created_at))
+        ],
+        "goals": [
+            {
+                "id": g.id, "name": g.name, "status": g.status, "progress": g.progress, "why": g.why,
+                "description": g.description, "life_area": g.life_area, "project_id": g.project_id,
+                "target_date": g.target_date.isoformat() if g.target_date else None,
+            }
+            for g in db.scalars(select(Goal).order_by(Goal.created_at))
+        ],
+        "habits": [
+            {
+                "name": h.name, "cadence": h.cadence, "target": h.target, "goal_id": h.goal_id, "active": h.active,
+                "checks": [c.day.isoformat() for c in h.checks],
+            }
+            for h in db.scalars(select(Habit).order_by(Habit.created_at))
+        ],
     }
     filename = f"segundo-cerebro-{datetime.now():%Y%m%d}.json"
     return Response(
