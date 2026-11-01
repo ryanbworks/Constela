@@ -89,13 +89,13 @@ function AISection() {
     <Section
       id="s-ai"
       title="Inteligência artificial"
-      description="A IA roda no Ollama, no mesmo computador do servidor, usando o processador. Os celulares só conversam com a API, nunca com o modelo diretamente."
+      description="A IA roda no Ollama, neste computador ou em outro da sua rede. Com uma IA reserva configurada, ela atende sozinha quando a principal estiver desligada. Os celulares só conversam com a API, nunca com o modelo diretamente."
     >
       <div className="flex flex-wrap items-center gap-3 rounded-ctl border border-line-soft px-4 py-3 mb-5">
         {status.isFetching ? (
           <LoaderCircle className="size-4 animate-spin text-text-3" aria-hidden />
         ) : (
-          <span className={clsx("size-2.5 rounded-full", ok ? "bg-ok" : "bg-danger")} aria-hidden />
+          <span className={clsx("size-2.5 rounded-full", ok ? "bg-ok" : s?.using_fallback ? "bg-gold" : "bg-danger")} aria-hidden />
         )}
         <div className="flex-1 min-w-0 text-[14.5px]">
           {s ? (
@@ -103,11 +103,22 @@ function AISection() {
               <>
                 Pronta: <span className="font-medium">{s.model}</span> <span className="text-text-3">· Ollama {s.version}</span>
               </>
+            ) : s.using_fallback ? (
+              <>
+                Principal fora do ar. Usando a reserva: <span className="font-medium">{s.fallback_model}</span>
+                <span className="block text-[13px] text-text-3">{s.error}</span>
+              </>
             ) : (
               <span className="text-danger">{s.error}</span>
             )
           ) : (
             <span className="text-text-3">Verificando…</span>
+          )}
+          {s?.fallback_url && !s.using_fallback && (
+            <span className="block text-[13px] text-text-3">
+              Reserva: {s.fallback_model} ·{" "}
+              {s.fallback_available ? (s.fallback_model_installed ? "pronta" : "modelo não instalado") : "indisponível agora"}
+            </span>
           )}
         </div>
         <Button size="sm" variant="ghost" onClick={() => status.refetch()} icon={<RefreshCw className="size-3.5" aria-hidden />}>
@@ -126,7 +137,7 @@ function AISection() {
             save.mutate(draft);
           }}
         >
-          <Field label="Modelo" hint={s?.models.length ? "Modelos instalados no Ollama." : "Ex.: qwen3:4b (instale com: ollama pull qwen3:4b)"}>
+          <Field label="Modelo principal" hint={s?.models.length ? "Modelos instalados no Ollama principal." : "Ex.: qwen3:4b (instale com: ollama pull qwen3:4b)"}>
             {(id) =>
               s?.models.length ? (
                 <Select id={id} value={draft.model} onChange={(e) => set("model", e.target.value)}>
@@ -142,7 +153,7 @@ function AISection() {
               )
             }
           </Field>
-          <Field label="Endereço do Ollama">{(id) => <Input id={id} value={draft.ollama_url} onChange={(e) => set("ollama_url", e.target.value)} className="tabular" />}</Field>
+          <Field label="Endereço do Ollama principal">{(id) => <Input id={id} value={draft.ollama_url} onChange={(e) => set("ollama_url", e.target.value)} className="tabular" />}</Field>
           <Field label="Threads do processador" hint="Vazio = automático. No Xeon E5-2699 v3, 16 a 18 costuma render bem.">
             {(id) => (
               <Input id={id} inputMode="numeric" value={draft.num_thread ?? ""} onChange={(e) => set("num_thread", e.target.value ? Number(e.target.value.replace(/\D/g, "")) : null)} className="tabular" />
@@ -165,6 +176,15 @@ function AISection() {
           <Field label="Tempo limite (segundos)">
             {(id) => <Input id={id} type="number" min={10} max={3600} value={draft.request_timeout} onChange={(e) => set("request_timeout", Number(e.target.value))} className="tabular" />}
           </Field>
+          <fieldset className="sm:col-span-2 grid gap-4 sm:grid-cols-2 rounded-ctl border border-line-soft px-4 pt-2 pb-4">
+            <legend className="px-1 text-[13.5px] font-medium text-text-2">IA reserva (opcional)</legend>
+            <Field label="Endereço da reserva" hint="Ex.: http://10.0.0.33:11434. Vazio = sem reserva.">
+              {(id) => <Input id={id} value={draft.fallback_url ?? ""} onChange={(e) => set("fallback_url", e.target.value || null)} placeholder="http://…:11434" className="tabular" />}
+            </Field>
+            <Field label="Modelo da reserva" hint="Vazio = o mesmo nome do modelo principal.">
+              {(id) => <Input id={id} value={draft.fallback_model ?? ""} onChange={(e) => set("fallback_model", e.target.value || null)} placeholder={draft.model} />}
+            </Field>
+          </fieldset>
           <div className="sm:col-span-2 flex flex-col gap-3">
             <Checkbox checked={draft.think} onChange={(v) => set("think", v)} label="Modo de raciocínio do Qwen (mais preciso em perguntas difíceis, bem mais lento na CPU)" />
             <Checkbox
