@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "codex-grid-background",
+        "value": "*",
+        "files": [
+          "frontend/src/index.css"
+        ],
+        "createdAt": "2026-10-24T20:47:19.560Z",
+        "reason": "Claude: .graticule is used only on the star-chart sky strip, a map surface where the coordinate grid is the chart's graticule (Carta Celeste direction)"
+      }
+    ]
+  }
+}

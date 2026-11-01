@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Mental — Caderninho</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;background:#1E1416;color:#F4EFE6;font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+.app{display:grid;grid-template-columns:220px 420px 1fr 44px;height:100%}
+nav{background:#6B1F2A;padding:24px 16px;display:flex;flex-direction:column;gap:4px}
+.brand{font-weight:700;font-size:20px;margin-bottom:24px}
+.brand small{display:block;font:500 10px ui-monospace,Consolas,monospace;letter-spacing:.14em;opacity:.7;text-transform:uppercase}
+nav a{padding:9px 12px;border-radius:8px;color:#F1D9DC;text-decoration:none}
+nav a.on{background:#8A2C39;color:#fff}
+.rec{margin-top:auto;background:#F4EFE6;color:#6B1F2A;font-weight:700;border-radius:10px;padding:12px;text-align:center}
+.list{background:#2A1E20;border-right:1px solid #3A2A2D;padding:22px 0}
+.search{margin:0 20px 16px;background:#382729;border-radius:10px;padding:10px 14px;color:#A99496}
+.letter{font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.14em;color:#C9B79C;padding:12px 20px 6px;border-bottom:1px solid #3A2A2D}
+.p{display:flex;gap:12px;align-items:center;padding:11px 20px;border-bottom:1px solid #33252780}
+.p.on{background:#3A2A2D}
+.av{width:38px;height:38px;border-radius:50%;background:#4A3438;display:grid;place-items:center;font-weight:650;font-size:14px}
+.p small{display:block;color:#A99496;font-size:13px}
+.card{background:#F4EFE6;color:#1E2A2F;margin:28px;border-radius:6px;padding:30px 34px;background-image:repeating-linear-gradient(#F4EFE6 0 31px,#D9CDBA 31px 32px);background-position:0 92px}
+.card h1{font-size:30px;font-weight:700;color:#6B1F2A;letter-spacing:-.01em}
+.card .sub{color:#6E6458;margin:4px 0 26px}
+.f{display:grid;grid-template-columns:150px 1fr;min-height:32px;align-items:end}
+.f b{font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:#8B7B66}
+.f .blank{color:#B3A68F}
+.tabs{display:flex;flex-direction:column;background:#2A1E20}
+.tabs span{flex:1;display:grid;place-items:center;font:600 11px ui-monospace,Consolas,monospace;color:#C9B79C;border-bottom:1px solid #3A2A2D}
+.tabs span.on{background:#F4EFE6;color:#6B1F2A}
+</style></head><body><div class="app">
+<nav><div class="brand">Mental<small>Segundo Cérebro</small></div>
+<a href="#">Painel</a><a class="on" href="#">Pessoas</a><a href="#">Memórias</a><a href="#">Mapa</a><a href="#">Chat com IA</a><a href="#">Configurações</a>
+<div class="rec">+ Registrar memória</div></nav>
+<div class="list"><div class="search">Buscar por nome ou apelido…</div>
+<div class="letter">L</div>
+<div class="p"><div class="av">LM</div><div>Lucas Martins<small>Amigos · 12 memórias</small></div></div>
+<div class="p"><div class="av">LS</div><div>Luiza Santos<small>Trabalho · 4 memórias</small></div></div>
+<div class="letter">M</div>
+<div class="p on"><div class="av">MS</div><div>Marina Souza<small>Amigos · 23 memórias</small></div></div>
+<div class="p"><div class="av">MA</div><div>Mãe<small>Família · 41 memórias</small></div></div>
+<div class="p"><div class="av">MC</div><div>Mateus Costa<small>Trabalho · 2 memórias</small></div></div>
+<div class="letter">N</div>
+<div class="p"><div class="av">NR</div><div>Nina Ribeiro<small>Amigos · 7 memórias</small></div></div>
+</div>
+<div class="card"><h1>Marina Souza</h1><div class="sub">“Mari” · Amigos · designer</div>
+<div class="f"><b>Aniversário</b><span class="blank">— em branco —</span></div>
+<div class="f"><b>Gosta de</b><span>gatos, cerâmica, café coado</span></div>
+<div class="f"><b>Não gosta</b><span>perfume forte</span></div>
+<div class="f"><b>Interesses</b><span>exposições, tipografia</span></div>
+<div class="f"><b>Conexões</b><span>Lucas (amiga) · Helena (irmã)</span></div>
+<div class="f"><b>Presentes</b><span>caneca de gato — Natal 2025</span></div>
+<div class="f"><b>Última memória</b><span>23/10 — Conheci a Marina na exposição.</span></div>
+</div>
+<div class="tabs"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span><span>F</span><span>G</span><span>H</span><span>I</span><span>J</span><span>L</span><span class="on">M</span><span>N</span><span>O</span><span>P</span><span>R</span><span>S</span><span>T</span><span>V</span><span>Z</span></div>
+</div></body></html>

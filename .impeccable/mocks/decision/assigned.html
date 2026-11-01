@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Mental — Carta Celeste</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;background:#0F1A33;color:#F1ECDF;font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+.app{display:grid;grid-template-columns:232px 1fr 360px;height:100%}
+nav{background:#0B1428;border-right:1px solid #22304F;padding:22px 16px;display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:19px;letter-spacing:-.01em;margin-bottom:22px}
+.brand i{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 50% 50%,#F1ECDF 0 3px,transparent 4px),conic-gradient(#F2C66D 0 25%,#9DB8FF 0 50%,#E8875A 0 75%,#F1ECDF 0);mask:radial-gradient(circle,#000 0 4px,transparent 5px 7px,#000 8px)}
+.brand small{display:block;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.14em;color:#8C98B5;text-transform:uppercase;margin-top:3px}
+nav a{display:flex;justify-content:space-between;padding:9px 12px;border-radius:8px;color:#B9C1D6;text-decoration:none}
+nav a.on{background:#1A2848;color:#F1ECDF}
+nav a span{font:12px ui-monospace,Consolas,monospace;color:#6F7C9B}
+.rec{margin-top:auto;background:#F2C66D;color:#1A1405;font-weight:650;border-radius:10px;padding:12px;text-align:center}
+main{position:relative;overflow:hidden}
+.top{position:absolute;inset:0 0 auto 0;display:flex;gap:10px;align-items:center;padding:18px 24px;z-index:2}
+.search{flex:1;max-width:440px;background:#16233F;border:1px solid #2A3A5E;border-radius:10px;padding:10px 14px;color:#8C98B5}
+.chip{border:1px solid #2A3A5E;border-radius:999px;padding:6px 12px;font-size:13px;color:#B9C1D6;display:flex;gap:7px;align-items:center}
+.chip b{width:8px;height:8px;border-radius:50%}
+.lbl{font:500 10.5px ui-monospace,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:#7F8BA8}
+svg{position:absolute;inset:0}
+aside{background:#13203B;border-left:1px solid #22304F;padding:24px 22px;display:flex;flex-direction:column;gap:16px}
+.who{display:flex;gap:14px;align-items:center}
+.av{width:56px;height:56px;border-radius:50%;background:#26365A;display:grid;place-items:center;font-weight:650;font-size:20px;box-shadow:0 0 0 2px #F2C66D}
+h2{font-size:22px;font-weight:650;letter-spacing:-.01em}
+.mag{font:12px ui-monospace,Consolas,monospace;color:#F2C66D}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.t{border-radius:6px;padding:4px 9px;font-size:13px;background:#1C2B4C}
+.t.no{background:transparent;border:1px dashed #E8875A;color:#E8B49A}
+.stamp{font:600 10px ui-monospace,Consolas,monospace;letter-spacing:.12em;border:1.5px solid #9DB8FF;color:#9DB8FF;border-radius:4px;padding:2px 6px;transform:rotate(-3deg);display:inline-block}
+.stamp.i{border-color:#F2C66D;color:#F2C66D}
+.mem{border-top:1px solid #22304F;padding-top:12px;font-size:14px;color:#D9D4C7}
+.mem time{font:12px ui-monospace,Consolas,monospace;color:#7F8BA8;display:block;margin-bottom:4px}
+.empty{color:#6F7C9B;font-style:normal}
+.ask{margin-top:auto;border:1px solid #2A3A5E;border-radius:10px;padding:12px;color:#8C98B5}
+</style></head><body><div class="app">
+<nav>
+<div class="brand"><i></i><div>Mental<small>Segundo Cérebro</small></div></div>
+<a href="#">Painel</a><a href="#">Pessoas <span>48</span></a><a href="#">Memórias <span>312</span></a><a class="on" href="#">Mapa do céu</a><a href="#">Chat com IA</a><a href="#">Conflitos <span>2</span></a><a href="#">Configurações</a>
+<div class="rec">+ Registrar memória</div>
+</nav>
+<main>
+<div class="top"><div class="search">Buscar estrela ou constelação…</div>
+<span class="chip"><b style="background:#9DB8FF"></b>Amizade</span><span class="chip"><b style="background:#F2C66D"></b>Família</span><span class="chip"><b style="background:#E8875A"></b>Trabalho</span><span class="chip"><b style="background:#C9A7F5"></b>Amor</span></div>
+<svg viewBox="0 0 848 900">
+<defs><pattern id="g" width="106" height="106" patternUnits="userSpaceOnUse"><path d="M106 0H0V106" fill="none" stroke="#1E2C4D" stroke-width="1"/></pattern></defs>
+<rect width="848" height="900" fill="url(#g)"/>
+<circle cx="424" cy="470" r="330" fill="none" stroke="#1E2C4D" stroke-dasharray="2 6"/>
+<g stroke-width="1.4" opacity=".3" stroke="#9DB8FF"><path d="M140 260L250 330M250 330L210 450"/><path d="M640 700L720 610"/></g>
+<g stroke-width="2"><path d="M424 450L250 330" stroke="#9DB8FF"/><path d="M424 450L560 300" stroke="#F2C66D"/><path d="M424 450L600 560" stroke="#E8875A"/><path d="M424 450L330 640" stroke="#9DB8FF"/><path d="M560 300L680 240" stroke="#F2C66D" opacity=".35"/></g>
+<g fill="#F1ECDF"><circle cx="424" cy="450" r="11"/><circle cx="250" cy="330" r="7"/><circle cx="560" cy="300" r="8"/><circle cx="600" cy="560" r="5"/><circle cx="330" cy="640" r="6"/><g opacity=".35"><circle cx="140" cy="260" r="4"/><circle cx="210" cy="450" r="3"/><circle cx="680" cy="240" r="4"/><circle cx="720" cy="610" r="3"/><circle cx="640" cy="700" r="5"/><circle cx="110" cy="720" r="2.5"/><circle cx="760" cy="420" r="2.5"/></g></g>
+<circle cx="424" cy="450" r="19" fill="none" stroke="#F2C66D" stroke-width="1.5"/>
+<g font-family="Segoe UI" font-size="14" fill="#F1ECDF"><text x="442" y="436" font-weight="650" font-size="16">Marina Souza</text><text x="196" y="314">Lucas</text><text x="572" y="290">Helena (irmã)</text><text x="612" y="580">Rafa</text><text x="342" y="664">Duda</text></g>
+<g font-family="Consolas" font-size="10.5" fill="#6F7C9B" letter-spacing="1.5"><text x="96" y="790">CONSTELAÇÃO · AMIGOS DA FACULDADE</text><text x="600" y="190">CONSTELAÇÃO · FAMÍLIA</text></g>
+</svg>
+<div style="position:absolute;left:24px;bottom:22px" class="lbl">Magnitude = memórias registradas · ● 1 ○ 5 ◉ 20+</div>
+</main>
+<aside>
+<div class="who"><div class="av">MS</div><div><h2>Marina Souza</h2><div class="mag">MAG 1 · 23 memórias · Amigos</div></div></div>
+<div><div class="lbl" style="margin-bottom:8px">Gosta de</div><div class="row"><span class="t">gatos</span><span class="t">cerâmica</span><span class="t">café coado</span></div></div>
+<div><div class="lbl" style="margin-bottom:8px">Não gosta de</div><div class="row"><span class="t no">perfume forte</span></div></div>
+<div><div class="lbl" style="margin-bottom:8px">Aniversário</div><span class="empty">— não registrado</span></div>
+<div class="mem"><time>23/10/2026 · <span class="stamp">CONFIRMADO</span></time>Conheci a Marina na exposição. Ela trabalha com design e é amiga do Lucas.</div>
+<div class="mem"><time>02/10/2026 · <span class="stamp i">INTERPRETAÇÃO</span></time>Parece que ela vai se mudar para Curitiba no ano que vem.</div>
+<div class="ask">Perguntar à IA sobre Marina…</div>
+</aside>
+</div></body></html>

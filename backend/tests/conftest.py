@@ -1,0 +1,108 @@
+"""Configuração dos testes: banco temporário e um Ollama simulado."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import tempfile
+
+# Precisa vir antes de importar a aplicação: o engine é criado na importação.
+_TMP = tempfile.mkdtemp(prefix="segundo-cerebro-testes-")
+os.environ["SC_DATA_DIR"] = _TMP
+os.environ["SC_AUTO_BACKUP_HOURS"] = "0"
+os.environ["SC_FRONTEND_DIST"] = os.path.join(_TMP, "sem-frontend")
+os.environ.pop("SC_DATABASE_URL", None)
+
+import httpx  # noqa: E402
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.database import Base, engine  # noqa: E402
+from app.main import app  # noqa: E402
+from app.security import login_limiter  # noqa: E402
+from app.services import ollama  # noqa: E402
+
+PASSWORD = "senha-segura-123"
+
+
+class FakeOllama:
+    """Simula a API do Ollama e registra o que foi enviado ao modelo."""
+
+    def __init__(self) -> None:
+        self.requests: list[dict] = []
+        self.responses: list[str] = []
+        self.stream_chunks: list[str] = ["Resposta ", "simulada."]
+        self.available = True
+
+    def queue_json(self, data: dict) -> None:
+        self.responses.append(json.dumps(data, ensure_ascii=False))
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if not self.available:
+            raise httpx.ConnectError("offline", request=request)
+        path = request.url.path
+        if path == "/api/version":
+            return httpx.Response(200, json={"version": "0.0-teste"})
+        if path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": "qwen3:4b"}]})
+        if path == "/api/chat":
+            body = json.loads(request.content)
+            self.requests.append(body)
+            if body.get("stream"):
+                lines = [json.dumps({"message": {"content": c}, "done": False}) for c in self.stream_chunks]
+                lines.append(json.dumps({"message": {"content": ""}, "done": True}))
+                return httpx.Response(200, content="\n".join(lines).encode())
+            default = '{"intent":"read"}' if "intent" in body.get("format", {}).get("properties", {}) else "{}"
+            content = self.responses.pop(0) if self.responses else default
+            return httpx.Response(200, json={"message": {"content": content}, "done": True})
+        return httpx.Response(404, json={"error": "not found"})
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _started_app():
+    with TestClient(app):  # executa o lifespan (migrações)
+        yield
+    engine.dispose()
+    shutil.rmtree(_TMP, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def _clean_state():
+    yield
+    with engine.begin() as conn:
+        for table in reversed(Base.metadata.sorted_tables):
+            conn.execute(table.delete())
+    login_limiter.reset()
+    ollama.transport_override = None
+    from app.config import get_settings
+
+    for folder in (get_settings().photos_dir, get_settings().backups_dir):
+        for item in folder.glob("*"):
+            item.unlink()
+
+
+@pytest.fixture
+def client() -> TestClient:
+    """Cliente sem login, já com o cabeçalho anti-CSRF que o frontend envia."""
+    return TestClient(app, headers={"X-SC-CSRF": "1"})
+
+
+@pytest.fixture
+def auth_client(client: TestClient) -> TestClient:
+    response = client.post("/api/auth/setup", json={"username": "dono", "password": PASSWORD})
+    assert response.status_code == 201, response.text
+    return client
+
+
+@pytest.fixture
+def fake_ollama() -> FakeOllama:
+    fake = FakeOllama()
+    ollama.transport_override = httpx.MockTransport(fake.handler)
+    return fake
+
+
+def make_person(client: TestClient, name: str, **extra) -> dict:
+    response = client.post("/api/people", json={"name": name, **extra})
+    assert response.status_code == 201, response.text
+    return response.json()

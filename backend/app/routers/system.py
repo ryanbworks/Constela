@@ -1,0 +1,177 @@
+"""Backups, exportação e dados de demonstração."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse, Response
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.database import get_db
+from app.deps import require_auth
+from app.models import Attribute, Gift, Memory, Person, Relationship
+from app.schemas.common import OkResponse, Schema
+from app.services import backup as backups
+from app.services import demo
+from app.services.serializers import birth
+
+router = APIRouter(prefix="/api", tags=["sistema"], dependencies=[Depends(require_auth)])
+
+
+class BackupOut(Schema):
+    name: str
+    size: int
+    created_at: datetime
+    automatic: bool
+
+
+class DemoResult(Schema):
+    count: int
+
+
+def _backup_error(exc: backups.BackupError) -> HTTPException:
+    return HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
+
+
+@router.get("/backups", response_model=list[BackupOut])
+def list_backups() -> list[BackupOut]:
+    return [BackupOut(**vars(b)) for b in backups.list_backups()]
+
+
+@router.post("/backups", response_model=BackupOut, status_code=201)
+def create_backup() -> BackupOut:
+    try:
+        return BackupOut(**vars(backups.create_backup()))
+    except backups.BackupError as exc:
+        raise _backup_error(exc) from exc
+
+
+@router.get("/backups/{name}/download")
+def download_backup(name: str) -> FileResponse:
+    try:
+        path = backups.backup_path(name)
+    except backups.BackupError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    return FileResponse(path, media_type="application/zip", filename=name)
+
+
+@router.delete("/backups/{name}", response_model=OkResponse)
+def delete_backup(name: str) -> OkResponse:
+    try:
+        backups.delete_backup(name)
+    except backups.BackupError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    return OkResponse()
+
+
+@router.post("/backups/{name}/restore", response_model=OkResponse)
+def restore_backup(name: str, db: Session = Depends(get_db)) -> OkResponse:
+    db.close()  # libera a conexão desta requisição antes de substituir o banco
+    try:
+        backups.restore_backup(backups.backup_path(name))
+    except backups.BackupError as exc:
+        raise _backup_error(exc) from exc
+    return OkResponse()
+
+
+@router.post("/backups/upload", response_model=BackupOut, status_code=201)
+async def upload_backup(file: UploadFile = File(...)) -> BackupOut:
+    """Recebe um backup .zip (ex.: vindo de outro computador). Restaure-o depois pela lista."""
+    settings = get_settings()
+    name = backups.new_name("-enviado")
+    target = settings.backups_dir / name
+    size = 0
+    with open(target, "wb") as out:
+        while chunk := await file.read(1024 * 1024):
+            size += len(chunk)
+            if size > settings.max_backup_bytes:
+                out.close()
+                target.unlink(missing_ok=True)
+                raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Arquivo grande demais.")
+            out.write(chunk)
+    try:
+        backups.validate_zip(target).close()
+    except backups.BackupError as exc:
+        target.unlink(missing_ok=True)
+        raise _backup_error(exc) from exc
+    return BackupOut(**vars(backups.backup_info(target)))
+
+
+@router.get("/export")
+def export_json(db: Session = Depends(get_db)) -> Response:
+    """Exporta todos os dados em JSON legível (portabilidade)."""
+    people = db.scalars(select(Person).order_by(Person.name)).all()
+    data = {
+        "exported_at": datetime.now().isoformat(),
+        "people": [
+            {
+                "id": p.id,
+                "name": p.name,
+                "nicknames": p.nicknames,
+                "categories": p.categories,
+                "occupation": p.occupation,
+                "description": p.description,
+                "notes": p.notes,
+                "birth": birth(p).model_dump() if birth(p) else None,
+                "source": p.source,
+            }
+            for p in people
+        ],
+        "attributes": [
+            {"person_id": a.entity_id, "kind": a.kind, "value": a.value, "status": a.status, "source": a.source}
+            for a in db.scalars(select(Attribute))
+        ],
+        "relationships": [
+            {"source_id": r.source_id, "target_id": r.target_id, "type": r.type, "label": r.label, "status": r.status}
+            for r in db.scalars(select(Relationship))
+        ],
+        "gifts": [
+            {
+                "person_id": g.person_id,
+                "description": g.description,
+                "direction": g.direction,
+                "occasion": g.occasion,
+                "given_on": g.given_on.isoformat() if g.given_on else None,
+            }
+            for g in db.scalars(select(Gift))
+        ],
+        "memories": [
+            {
+                "id": m.id,
+                "content": m.content,
+                "kind": m.kind,
+                "occurred_on": m.occurred_on.isoformat() if m.occurred_on else None,
+                "status": m.status,
+                "source": m.source,
+                "people": [link.entity_id for link in m.links],
+                "created_at": m.created_at.isoformat(),
+            }
+            for m in db.scalars(select(Memory).order_by(Memory.created_at))
+        ],
+    }
+    filename = f"segundo-cerebro-{datetime.now():%Y%m%d}.json"
+    return Response(
+        json.dumps(data, ensure_ascii=False, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/demo", response_model=DemoResult)
+def load_demo(db: Session = Depends(get_db)) -> DemoResult:
+    count = demo.load_demo(db)
+    if count == 0:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Os dados de demonstração já estão carregados.")
+    db.commit()
+    return DemoResult(count=count)
+
+
+@router.delete("/demo", response_model=DemoResult)
+def clear_demo(db: Session = Depends(get_db)) -> DemoResult:
+    count = demo.clear_demo(db)
+    db.commit()
+    return DemoResult(count=count)

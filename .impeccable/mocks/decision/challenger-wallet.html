@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Mental — Carteira</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;background:#0E1E38;color:#fff;font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+.app{display:grid;grid-template-columns:230px 1fr;height:100%}
+nav{background:#13294B;padding:24px 16px;display:flex;flex-direction:column;gap:4px;border-right:3px solid #C8102E}
+.brand{font:800 21px "Segoe UI";letter-spacing:.04em;text-transform:uppercase;margin-bottom:24px}
+nav a{padding:9px 12px;border-radius:6px;color:#C6D0E0;text-decoration:none;text-transform:uppercase;font-size:13px;letter-spacing:.06em}
+nav a.on{background:#fff;color:#13294B;font-weight:700}
+.rec{margin-top:auto;background:#C8102E;font-weight:700;border-radius:6px;padding:12px;text-align:center;text-transform:uppercase;letter-spacing:.06em;font-size:13px}
+main{padding:30px 36px;display:grid;grid-template-columns:1fr 360px;gap:28px}
+h1{font:800 13px "Segoe UI";letter-spacing:.18em;text-transform:uppercase;color:#9FB0CC;margin-bottom:14px}
+.cp{background:#fff;color:#13294B;border-radius:4px;display:grid;grid-template-columns:120px 1fr;margin-bottom:14px;position:relative;overflow:hidden}
+.cp .stub{background:#EEF1F6;border-right:2px dashed #B8C2D3;padding:14px;font:700 12px ui-monospace,Consolas,monospace;color:#5B3A8C}
+.cp .stub b{display:block;font-size:24px}
+.cp .body{padding:14px 18px}
+.cp .who{font:700 12px "Segoe UI";letter-spacing:.12em;text-transform:uppercase;color:#6A7894}
+.cp p{font-size:15px;margin-top:4px}
+.st{position:absolute;right:18px;top:12px;font:800 12px ui-monospace,Consolas,monospace;letter-spacing:.12em;border:2px solid #2B7A3D;color:#2B7A3D;padding:3px 8px;transform:rotate(-6deg)}
+.st.i{border-color:#C58A00;color:#C58A00}.st.v{border-color:#C8102E;color:#C8102E}
+.panel{background:#13294B;border-radius:6px;padding:18px}
+.panel h2{font:800 12px "Segoe UI";letter-spacing:.16em;text-transform:uppercase;color:#9FB0CC;margin-bottom:10px}
+.b{display:flex;justify-content:space-between;border-bottom:1px solid #22406E;padding:10px 0}
+.b span{font:700 13px ui-monospace,Consolas,monospace;color:#F2B5BE}
+</style></head><body><div class="app">
+<nav><div class="brand">Mental</div><a class="on" href="#">Painel</a><a href="#">Pessoas</a><a href="#">Memórias</a><a href="#">Mapa</a><a href="#">Chat com IA</a><a href="#">Ajustes</a><div class="rec">+ Registrar</div></nav>
+<main><div><h1>Memórias recentes</h1>
+<div class="cp"><div class="stub">OUT<b>23</b>2026</div><div class="body"><div class="who">Marina Souza · Lucas Martins</div><p>Conheci a Marina na exposição. Ela gosta de gatos e trabalha com design.</p></div><span class="st">CONFIRMADO</span></div>
+<div class="cp"><div class="stub">OUT<b>19</b>2026</div><div class="body"><div class="who">Helena Souza</div><p>Parece que a Helena vai se mudar para Curitiba no ano que vem.</p></div><span class="st i">INTERPRETAÇÃO</span></div>
+<div class="cp"><div class="stub">OUT<b>12</b>2026</div><div class="body"><div class="who">Mateus Costa</div><p>Mateus disse que não bebe mais café. Antes: “adora café”.</p></div><span class="st v">CONFLITO</span></div>
+<div class="cp"><div class="stub">OUT<b>04</b>2026</div><div class="body"><div class="who">Mãe</div><p>Almoço de domingo. Ela pediu a receita do bolo de fubá da vó.</p></div><span class="st">CONFIRMADO</span></div>
+</div>
+<div><div class="panel"><h2>Aniversários próximos</h2><div class="b">Nina Ribeiro<span>em 3 dias</span></div><div class="b">Lucas Martins<span>em 12 dias</span></div><div class="b">Mãe<span>em 41 dias</span></div></div></div>
+</main></div></body></html>

@@ -1,0 +1,440 @@
+// Tipos espelhando os esquemas da API (backend/app/schemas).
+
+export type AttributeKind = "interest" | "like" | "dislike" | "preference" | "trait" | "skill" | "care" | "other";
+export type SaveMode = "auto" | "profile" | "memory";
+export type FactStatus = "confirmed" | "interpretation" | "suggestion";
+export type RelationshipType = "friendship" | "family" | "work" | "romantic" | "acquaintance" | "other";
+export type MemoryKind = "note" | "event" | "fact";
+
+export interface User {
+  id: string;
+  username: string;
+  created_at: string;
+}
+
+export interface AuthStatus {
+  setup_required: boolean;
+  setup_code_required: boolean;
+  authenticated: boolean;
+  user: User | null;
+}
+
+export interface SessionInfo {
+  id: string;
+  user_agent: string | null;
+  ip: string | null;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  current: boolean;
+}
+
+export interface BirthDate {
+  day: number | null;
+  month: number | null;
+  year: number | null;
+}
+
+export interface PersonRef {
+  id: string;
+  name: string;
+  photo_url: string | null;
+}
+
+export interface Attribute {
+  id: string;
+  kind: AttributeKind;
+  value: string;
+  status: FactStatus;
+  source: string;
+  memory_id: string | null;
+  created_at: string;
+}
+
+export interface Gift {
+  id: string;
+  person_id: string;
+  description: string;
+  direction: "given" | "received";
+  occasion: string | null;
+  given_on: string | null;
+  price: number | null;
+  reaction: string | null;
+  memory_id: string | null;
+  created_at: string;
+}
+
+export interface PersonConnection {
+  id: string;
+  person: PersonRef;
+  type: RelationshipType;
+  label: string | null;
+  direction: "outgoing" | "incoming" | "mutual";
+  status: FactStatus;
+  notes: string | null;
+}
+
+export interface PersonSummary {
+  id: string;
+  name: string;
+  nicknames: string[];
+  categories: string[];
+  occupation: string | null;
+  photo_url: string | null;
+  is_favorite: boolean;
+  birth: BirthDate | null;
+  next_birthday: string | null;
+  memory_count: number;
+  relationship_count: number;
+  source: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PersonDetail extends PersonSummary {
+  current_age: number | null;
+  next_birthday_age: number | null;
+  description: string | null;
+  notes: string | null;
+  attributes: Attribute[];
+  relationships: PersonConnection[];
+  gifts: Gift[];
+  open_conflicts: number;
+}
+
+export interface PersonInput {
+  name?: string;
+  nicknames?: string[];
+  categories?: string[];
+  description?: string | null;
+  occupation?: string | null;
+  birth?: BirthDate | null;
+  notes?: string | null;
+  is_favorite?: boolean;
+  attributes?: { kind: AttributeKind; value: string; status: FactStatus }[];
+}
+
+export interface OrganizedPerson {
+  occupation: string | null;
+  description: string | null;
+  nicknames: string[];
+  categories: string[];
+  birth: BirthDate | null;
+  attributes: { kind: AttributeKind; value: string; status: FactStatus }[];
+  warnings: string[];
+}
+
+export interface CategoryCount {
+  name: string;
+  count: number;
+}
+
+export interface DuplicateCandidate {
+  id: string;
+  name: string;
+  nicknames: string[];
+  photo_url: string | null;
+  reason: string;
+}
+
+export interface MemoryRevision {
+  id: string;
+  change_type: string;
+  changed_by: string;
+  snapshot: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface Memory {
+  id: string;
+  content: string;
+  kind: MemoryKind;
+  structured: Record<string, unknown> | null;
+  occurred_on: string | null;
+  occurred_text: string | null;
+  source: string;
+  status: FactStatus;
+  important: boolean;
+  people: PersonRef[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MemoryDetail extends Memory {
+  revisions: MemoryRevision[];
+}
+
+export interface MemoryPage {
+  items: Memory[];
+  total: number;
+}
+
+export interface MemoryInput {
+  content?: string;
+  person_ids?: string[];
+  kind?: MemoryKind;
+  occurred_on?: string | null;
+  occurred_text?: string | null;
+  important?: boolean;
+  status?: FactStatus;
+}
+
+export interface TimelineItem {
+  type: "memory" | "gift" | "relationship" | "person_created";
+  id: string;
+  date: string;
+  date_is_record: boolean;
+  title: string;
+  detail: string | null;
+  memory: Memory | null;
+}
+
+export interface Relationship {
+  id: string;
+  source: PersonRef;
+  target: PersonRef;
+  type: RelationshipType;
+  label: string | null;
+  directed: boolean;
+  status: FactStatus;
+  origin: string;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface Conflict {
+  id: string;
+  entity: PersonRef;
+  field: "occupation" | "description" | "birth_date" | "attribute";
+  existing_value: Record<string, unknown> | null;
+  proposed_value: Record<string, unknown>;
+  memory_id: string | null;
+  status: "open" | "resolved";
+  resolution: string | null;
+  created_at: string;
+}
+
+export interface BirthdayItem {
+  person: PersonRef;
+  date: string;
+  days_until: number;
+  turning: number | null;
+}
+
+export interface Dashboard {
+  people_count: number;
+  memory_count: number;
+  relationship_count: number;
+  recent_memories: Memory[];
+  recent_people: PersonSummary[];
+  upcoming_birthdays: BirthdayItem[];
+  highlights: Memory[];
+  open_conflicts: number;
+  pending_extractions: number;
+  has_demo_data: boolean;
+}
+
+export interface SearchResult {
+  people: PersonSummary[];
+  memories: Memory[];
+}
+
+export interface GraphNode {
+  id: string;
+  type: string;
+  name: string;
+  nicknames: string[];
+  categories: string[];
+  occupation: string | null;
+  photo_url: string | null;
+  is_favorite: boolean;
+  x: number | null;
+  y: number | null;
+}
+
+export interface GraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  type: RelationshipType;
+  label: string | null;
+  directed: boolean;
+  status: FactStatus;
+}
+
+export interface Graph {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+// ------------------------------------------------------------------ IA
+export interface ProposalField {
+  include: boolean;
+  value?: string | null;
+  day?: number | null;
+  month?: number | null;
+  year?: number | null;
+  text?: string;
+  state: "new" | "same" | "conflict";
+  existing?: unknown;
+  grounded?: boolean;
+}
+
+export interface ProposalAttribute {
+  kind: AttributeKind;
+  value: string;
+  include: boolean;
+  status: FactStatus;
+  grounded?: boolean;
+  state: "new" | "known" | "conflict";
+  conflict_with?: { attribute_id: string; kind: string; value: string } | null;
+}
+
+export interface ProposalGift {
+  description: string;
+  direction: "given" | "received";
+  occasion: string | null;
+  include: boolean;
+}
+
+export interface Candidate {
+  id: string;
+  name: string;
+  nicknames: string[];
+  photo_url: string | null;
+  occupation: string | null;
+  exact: boolean;
+}
+
+export interface ProposalPerson {
+  key: string;
+  name: string;
+  action: "create" | "link" | "ambiguous";
+  match_id: string | null;
+  candidates: Candidate[];
+  include: boolean;
+  nicknames: string[];
+  relation_to_user?: string;
+  categories: string[];
+  fields: Record<string, ProposalField>;
+  attributes: ProposalAttribute[];
+  gifts: ProposalGift[];
+}
+
+export interface ProposalRelationship {
+  a: string;
+  b: string;
+  type: RelationshipType;
+  label: string | null;
+  include: boolean;
+  state: "new" | "known";
+  status?: FactStatus;
+}
+
+export interface Proposal {
+  save_memory?: boolean;
+  memory: {
+    content: string;
+    kind: MemoryKind;
+    summary: string | null;
+    occurred_text: string | null;
+    occurred_on: string | null;
+    important: boolean;
+  };
+  people: ProposalPerson[];
+  relationships: ProposalRelationship[];
+  uncertain: string[];
+  warnings: string[];
+}
+
+export interface Extraction {
+  id: string;
+  input_text: string;
+  status: "pending" | "applied" | "discarded" | "failed";
+  model: string | null;
+  error: string | null;
+  proposal: Proposal | null;
+  memory_id: string | null;
+  created_at: string;
+}
+
+export interface ApplyResult {
+  memory_id: string | null;
+  created_people: { id: string; name: string }[];
+  linked_people: { id: string; name: string }[];
+  conflicts: number;
+}
+
+export interface ChatFact {
+  label: string;
+  ref: string;
+  text: string;
+  person_ids: string[];
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  context: ChatFact[] | null;
+  created_at: string;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  entity_id: string | null;
+  entity_name: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConversationDetail extends Conversation {
+  messages: ChatMessage[];
+}
+
+export interface Recommendation {
+  title: string;
+  reason: string;
+  facts: { label: string; text: string }[];
+}
+
+export interface RecommendResponse {
+  person_id: string;
+  budget: number | null;
+  suggestions: Recommendation[];
+  message: string | null;
+  disclaimer: string;
+}
+
+export interface AIStatus {
+  available: boolean;
+  model: string;
+  model_installed: boolean;
+  models: string[];
+  version: string | null;
+  error: string | null;
+  ollama_url: string;
+  is_local: boolean;
+}
+
+export interface AISettings {
+  ollama_url: string;
+  model: string;
+  temperature: number;
+  top_p: number;
+  num_ctx: number;
+  num_predict: number;
+  num_thread: number | null;
+  keep_alive: string;
+  think: boolean;
+  request_timeout: number;
+  allow_remote: boolean;
+}
+
+export interface BackupInfo {
+  name: string;
+  size: number;
+  created_at: string;
+  automatic: boolean;
+}

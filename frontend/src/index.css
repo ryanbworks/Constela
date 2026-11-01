@@ -1,0 +1,573 @@
+@import "tailwindcss";
+@import "@fontsource-variable/jost";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Carta Celeste — edição noturna (padrão) e edição impressa (claro). */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #0f1a33;
+  --rail: #0b1428;
+  --surface: #14213d;
+  --surface-2: #1a2a4b;
+  --surface-3: #22345a;
+  --line: #263a62;
+  --line-soft: #1b2b4b;
+  --grid: rgba(157, 184, 255, 0.07);
+  --text: #f1ecdf;
+  --text-2: #c3cadc;
+  --text-3: #93a0bd;
+  --star: #f1ecdf;
+  --gold: #f2c66d;
+  --gold-fg: #f2c66d;
+  --gold-ink: #1c1505;
+  --gold-soft: rgba(242, 198, 109, 0.14);
+  --friend: #9db8ff;
+  --family: #f2c66d;
+  --work: #ee9566;
+  --romantic: #d4a6f5;
+  --acquaint: #a3afc6;
+  --other: #7fd1c2;
+  --danger: #ff8a8f;
+  --danger-soft: rgba(255, 138, 143, 0.12);
+  --ok: #8fd6b0;
+  --shadow: 0 18px 40px -18px rgba(2, 6, 18, 0.75);
+  --overlay: rgba(4, 9, 22, 0.66);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ground: #f3f5f9;
+  --rail: #e8ecf4;
+  --surface: #ffffff;
+  --surface-2: #eef1f7;
+  --surface-3: #e1e7f1;
+  --line: #cfd7e5;
+  --line-soft: #e2e7f0;
+  --grid: rgba(43, 79, 168, 0.08);
+  --text: #111a2e;
+  --text-2: #334061;
+  --text-3: #55617f;
+  --star: #111a2e;
+  --gold: #e9b14a;
+  /* Ouro para texto e traços finos sobre papel: contraste AA. */
+  --gold-fg: #8a5a00;
+  --gold-ink: #1c1505;
+  --gold-soft: rgba(176, 122, 18, 0.12);
+  --friend: #2f5ac4;
+  --family: #9a6a0c;
+  --work: #b8501f;
+  --romantic: #8743bb;
+  --acquaint: #5e6a85;
+  --other: #1f8273;
+  --danger: #c22d3a;
+  --danger-soft: rgba(194, 45, 58, 0.09);
+  --ok: #1d7a4c;
+  --shadow: 0 18px 40px -20px rgba(17, 26, 46, 0.35);
+  --overlay: rgba(17, 26, 46, 0.4);
+}
+
+@theme inline {
+  --font-sans: "Jost Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --color-ground: var(--ground);
+  --color-rail: var(--rail);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-text: var(--text);
+  --color-text-2: var(--text-2);
+  --color-text-3: var(--text-3);
+  --color-star: var(--star);
+  --color-gold: var(--gold);
+  --color-gold-fg: var(--gold-fg);
+  --color-gold-ink: var(--gold-ink);
+  --color-gold-soft: var(--gold-soft);
+  --color-friend: var(--friend);
+  --color-family: var(--family);
+  --color-work: var(--work);
+  --color-romantic: var(--romantic);
+  --color-acquaint: var(--acquaint);
+  --color-other: var(--other);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-ok: var(--ok);
+
+  --shadow-float: var(--shadow);
+  --radius-ctl: 10px;
+  --radius-panel: 14px;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--ground);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 15.5px;
+    line-height: 1.5;
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  ::selection {
+    background: var(--gold);
+    color: var(--gold-ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--gold-fg);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  input,
+  textarea,
+  select {
+    caret-color: var(--gold);
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+    letter-spacing: -0.01em;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--surface-3) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--surface-3);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  /* Rótulos de catálogo: metadados curtos em mono, caixa alta. */
+  .catalog {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-3);
+    font-weight: 500;
+  }
+  .tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  /* Retícula de coordenadas da carta celeste. */
+  .graticule {
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 96px 96px;
+    background-position: -1px -1px;
+  }
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* React Flow: integra os controles ao tema. */
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--surface-2);
+  --xy-controls-button-color: var(--text);
+  --xy-controls-button-color-hover: var(--text);
+  --xy-controls-button-border-color: var(--line);
+  --xy-controls-box-shadow: var(--shadow);
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: var(--overlay);
+  --xy-minimap-node-background-color: var(--text-3);
+  --xy-attribution-background-color: transparent;
+  --xy-selection-background-color: var(--gold-soft);
+  --xy-selection-border: 1px dashed var(--gold-fg);
+}
+.react-flow__controls-button {
+  width: 36px;
+  height: 36px;
+}
+.react-flow__controls-button svg {
+  max-width: 14px;
+  max-height: 14px;
+}
+.react-flow__node {
+  cursor: pointer;
+}
+.react-flow__edge-path,
+.react-flow__node {
+  transition: opacity 240ms var(--ease-out-expo), stroke-width 240ms var(--ease-out-expo);
+}
+
+/* Cintilação sutil das estrelas (desligada com "reduzir movimento"). */
+.star-twinkle {
+  animation: twinkle var(--twinkle-duration, 4s) ease-in-out var(--twinkle-delay, 0s) infinite;
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.62;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .star-twinkle {
+    animation: none;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* ------------------------------------------------------------------ movimento
+   Vocabulário de animação do Mental. Desacelerações exponenciais, saídas mais
+   rápidas que entradas, tudo em CSS. "Reduzir movimento" encurta tudo (regra no fim). */
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@keyframes toast-swipe-out {
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+/* Estrela acendendo: surge pequena, brilha um instante acima do tamanho e assenta. */
+@keyframes ignite {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.4);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes just-added {
+  0%,
+  35% {
+    background-color: var(--gold-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.6) rotate(-8deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.94) rotate(1deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+
+/* Troca de página: só opacidade (transform quebraria telas com position: fixed). */
+.page-enter {
+  animation: page-fade 200ms ease-out;
+}
+/* Parte da metade, nunca do zero: a tela não fica em branco entre uma página e outra. */
+@keyframes page-fade {
+  from {
+    opacity: 0.55;
+  }
+}
+
+/* Listas e blocos entram em cascata curta (no máximo ~0,3 s). */
+.stagger > * {
+  animation: rise-in 460ms var(--ease-out-expo) both;
+}
+.stagger > :nth-child(2) { animation-delay: 40ms; }
+.stagger > :nth-child(3) { animation-delay: 80ms; }
+.stagger > :nth-child(4) { animation-delay: 120ms; }
+.stagger > :nth-child(5) { animation-delay: 160ms; }
+.stagger > :nth-child(6) { animation-delay: 200ms; }
+.stagger > :nth-child(7) { animation-delay: 240ms; }
+.stagger > :nth-child(8) { animation-delay: 280ms; }
+.stagger > :nth-child(n + 9) { animation-delay: 300ms; }
+
+/* Sobreposições (Radix): entram com profundidade, saem mais rápido. */
+.overlay-fade[data-state="open"] {
+  animation: fade 220ms ease-out;
+}
+.overlay-fade[data-state="closed"] {
+  animation: fade-out 150ms ease-in forwards;
+}
+.dialog-pop[data-state="open"] {
+  animation: dialog-in 340ms var(--ease-out-expo);
+}
+.dialog-pop[data-state="closed"] {
+  animation: dialog-out 150ms ease-in forwards;
+}
+.pop-in[data-state="open"],
+.pop-in[data-state="delayed-open"] {
+  animation: pop 180ms var(--ease-out-expo);
+}
+.pop-in[data-state="closed"] {
+  animation: fade-out 100ms ease-in forwards;
+}
+.toast-motion[data-state="open"] {
+  animation: rise 300ms var(--ease-out-expo);
+}
+.toast-motion[data-state="closed"] {
+  animation: fade-out 160ms ease-in forwards;
+}
+.toast-motion[data-swipe="move"] {
+  transform: translateY(var(--radix-toast-swipe-move-y));
+}
+.toast-motion[data-swipe="cancel"] {
+  transform: translateY(0);
+  transition: transform 200ms var(--ease-out-expo);
+}
+.toast-motion[data-swipe="end"] {
+  animation: toast-swipe-out 160ms ease-out forwards;
+}
+
+/* Abas do perfil: o conteúdo novo aparece suavemente. */
+[role="tabpanel"][data-state="active"] {
+  animation: fade 240ms ease-out;
+}
+
+/* Céu acendendo (painel e login). */
+.star-ignite {
+  animation: ignite 560ms var(--ease-out-expo) both;
+}
+.line-draw {
+  stroke-dasharray: 2400;
+  stroke-dashoffset: 2400;
+  animation: draw 1100ms var(--ease-out-expo) forwards;
+}
+.line-fade {
+  animation: fade 900ms ease-out both;
+}
+.label-in {
+  animation: fade 400ms ease-out both;
+}
+
+/* Recém-criado: um brilho dourado que se apaga. */
+.just-added {
+  animation: just-added 2800ms ease-out;
+}
+
+/* Carimbo de estado ao confirmar. */
+.stamp-in {
+  animation: stamp 380ms var(--ease-out-expo) both;
+}
+
+/* Mensagens do chat chegam subindo de leve. */
+.msg-in {
+  animation: rise-in 300ms var(--ease-out-expo) both;
+}
+
+/* Esqueleto de carregamento: uma faixa de luz passando. */
+.skeleton {
+  background: linear-gradient(100deg, var(--surface-2) 30%, var(--surface-3) 50%, var(--surface-2) 70%);
+  background-size: 300% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+/* -------------------------------------------- overdrive: nasce uma constelação */
+.burst-vignette {
+  background: radial-gradient(
+    circle 420px at var(--cx) var(--cy),
+    color-mix(in srgb, var(--ground) 94%, transparent) 0%,
+    color-mix(in srgb, var(--ground) 80%, transparent) 55%,
+    transparent 100%
+  );
+  backdrop-filter: blur(1.5px);
+  mask-image: radial-gradient(circle 440px at var(--cx) var(--cy), #000 60%, transparent 100%);
+  animation: burst-vignette 2500ms ease-out both;
+}
+@keyframes burst-vignette {
+  0% { opacity: 0; }
+  18%, 68% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.burst-travel {
+  animation: burst-travel 560ms var(--ease-out-expo) both;
+}
+@keyframes burst-travel {
+  0% { transform: translate(var(--ox), var(--oy)) scale(0.35); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: translate(var(--cx), var(--cy)) scale(1); opacity: 1; }
+}
+.burst-shock {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: burst-shock 900ms 460ms ease-out both;
+}
+@keyframes burst-shock {
+  0% { opacity: 0; transform: scale(0.08); }
+  6% { opacity: 0.75; }
+  100% { opacity: 0; transform: scale(1); }
+}
+.burst-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: burst-halo 1400ms 300ms ease-out both;
+}
+@keyframes burst-halo {
+  0% { opacity: 0; transform: scale(0.3); }
+  35% { opacity: 0.38; transform: scale(1.15); }
+  100% { opacity: 0.12; transform: scale(1); }
+}
+.burst-star {
+  animation: burst-star 700ms var(--ease-out-expo) both;
+}
+@keyframes burst-star {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.2); }
+  55% { opacity: 1; transform: translate(var(--sx), var(--sy)) scale(1.35); }
+  100% { opacity: 1; transform: translate(var(--sx), var(--sy)) scale(1); }
+}
+.burst-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 620ms var(--ease-out-expo) both;
+}
+.burst-name {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  fill: var(--text);
+  paint-order: stroke;
+  stroke: var(--ground);
+  stroke-width: 4px;
+  animation: fade 360ms ease-out both;
+}
+.burst-caption {
+  paint-order: stroke;
+  stroke: var(--ground);
+  stroke-width: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  fill: var(--text-2);
+  animation: fade 420ms 950ms ease-out both;
+}
+.burst-fly {
+  animation: burst-fly 650ms 1750ms cubic-bezier(0.7, 0, 0.84, 0) both;
+}
+@keyframes burst-fly {
+  from { transform: translate(0, 0) scale(1); opacity: 1; }
+  to { transform: translate(var(--fly-x), var(--fly-y)) scale(0.06); opacity: 0.2; }
+}
+
+/* ---------------------------------------------- overdrive: portal estelar */
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+}
+::view-transition-group(person-portal) {
+  animation-duration: 620ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+::view-transition-old(person-portal) {
+  animation: fade-out 260ms ease-in both;
+}
+::view-transition-new(person-portal) {
+  animation: portal-in 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes portal-in {
+  0% { opacity: 0; filter: brightness(2.6) drop-shadow(0 0 0 var(--gold)); }
+  35% { opacity: 1; filter: brightness(1.5) drop-shadow(0 0 24px var(--gold)); }
+  100% { opacity: 1; filter: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

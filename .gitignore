@@ -1,0 +1,22 @@
+# Dados pessoais: NUNCA versionar
+backend/data/
+backend/.env
+*.db
+*.db-wal
+*.db-shm
+
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local
+
+# Ferramentas
+.impeccable/review/
+.impeccable/live/
+.impeccable/config.local.json
