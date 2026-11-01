@@ -13,6 +13,7 @@ _TMP = tempfile.mkdtemp(prefix="segundo-cerebro-testes-")
 os.environ["SC_DATA_DIR"] = _TMP
 os.environ["SC_AUTO_BACKUP_HOURS"] = "0"
 os.environ["SC_SEMANTIC_INDEX_SECONDS"] = "0"
+os.environ["SC_REVIEW_CHECK_SECONDS"] = "0"
 os.environ["SC_FRONTEND_DIST"] = os.path.join(_TMP, "sem-frontend")
 os.environ.pop("SC_DATABASE_URL", None)
 

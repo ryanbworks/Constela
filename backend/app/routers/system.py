@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import get_db
 from app.deps import require_auth
-from app.models import Attribute, Gift, Goal, Habit, JournalEntry, Link, Memory, Note, Person, Project, Relationship, Task
+from app.models import Attribute, Decision, Gift, Goal, Habit, JournalEntry, Link, Memory, Note, Person, Project, Relationship, Review, Task
 from app.schemas.common import OkResponse, Schema
 from app.services import backup as backups
 from app.services import demo
@@ -214,6 +214,22 @@ def export_json(db: Session = Depends(get_db)) -> Response:
                 "checks": [c.day.isoformat() for c in h.checks],
             }
             for h in db.scalars(select(Habit).order_by(Habit.created_at))
+        ],
+        "decisions": [
+            {
+                "title": d.title, "context": d.context, "options": d.options, "choice": d.choice,
+                "reasoning": d.reasoning, "expected": d.expected, "decided_on": d.decided_on.isoformat(),
+                "review_on": d.review_on.isoformat() if d.review_on else None, "status": d.status,
+                "outcome": d.outcome, "outcome_rating": d.outcome_rating, "lesson": d.lesson,
+            }
+            for d in db.scalars(select(Decision).order_by(Decision.decided_on, Decision.created_at))
+        ],
+        "reviews": [
+            {
+                "period": r.period, "start": r.start.isoformat(), "end": r.end.isoformat(),
+                "stats": r.stats, "content": r.content, "facts": r.facts, "status": r.status,
+            }
+            for r in db.scalars(select(Review).order_by(Review.start, Review.period))
         ],
     }
     filename = f"segundo-cerebro-{datetime.now():%Y%m%d}.json"

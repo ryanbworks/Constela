@@ -16,6 +16,8 @@ Variáveis suportadas (todas opcionais — veja ``.env.example``):
 - ``SC_FRONTEND_DIST``: pasta com o build do frontend, servido em ``/`` se existir.
 - ``SC_SEMANTIC_INDEX_SECONDS``: intervalo máximo entre rodadas do indexador semântico
   (padrão: 300; ele também roda alguns segundos após cada gravação). ``0`` desativa.
+- ``SC_REVIEW_CHECK_SECONDS``: de quanto em quanto tempo verificar se há revisão semanal/mensal
+  a criar e reflexões pendentes a gerar (padrão: 1800). ``0`` desativa.
 """
 
 from __future__ import annotations
@@ -71,6 +73,7 @@ class Settings:
     auto_backup_hours: int = 24
     auto_backup_keep: int = 10
     semantic_index_seconds: int = 300
+    review_check_seconds: int = 1800
     frontend_dist: Path | None = None
     max_photo_bytes: int = 5 * 1024 * 1024
     max_backup_bytes: int = 500 * 1024 * 1024
@@ -126,6 +129,7 @@ def get_settings() -> Settings:
         auto_backup_hours=int(os.environ.get("SC_AUTO_BACKUP_HOURS", "24")),
         auto_backup_keep=int(os.environ.get("SC_AUTO_BACKUP_KEEP", "10")),
         semantic_index_seconds=int(os.environ.get("SC_SEMANTIC_INDEX_SECONDS", "300")),
+        review_check_seconds=int(os.environ.get("SC_REVIEW_CHECK_SECONDS", "1800")),
         frontend_dist=dist if (dist / "index.html").exists() else None,
     )
     settings.ensure_dirs()
