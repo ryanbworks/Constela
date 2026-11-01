@@ -3,6 +3,8 @@ import clsx from "clsx";
 import {
   BookOpen,
   CircleUserRound,
+  FolderKanban,
+  Goal,
   House,
   Inbox,
   LogOut,
@@ -56,6 +58,7 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
     items: [
       { to: "/entrada", label: "Caixa de entrada", icon: Inbox, badge: "inbox" },
       { to: "/notas", label: "Notas", icon: StickyNote },
+      { to: "/projetos", label: "Projetos e tarefas", icon: FolderKanban },
     ],
   },
   {
@@ -63,6 +66,7 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
     items: [
       { to: "/eu", label: "Eu", icon: CircleUserRound },
       { to: "/diario", label: "Diário", icon: NotebookPen },
+      { to: "/metas", label: "Metas e hábitos", icon: Goal },
     ],
   },
   {

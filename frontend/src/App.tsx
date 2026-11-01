@@ -8,6 +8,7 @@ import { onUnauthorized } from "./lib/api";
 import { keys, useAuthStatus } from "./lib/hooks";
 import { ChatPage } from "./pages/ChatPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { GoalsPage } from "./pages/GoalsPage";
 import { InboxPage } from "./pages/InboxPage";
 import { JournalPage } from "./pages/JournalPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -16,6 +17,8 @@ import { NotePage } from "./pages/NotePage";
 import { NotesPage } from "./pages/NotesPage";
 import { PeoplePage } from "./pages/PeoplePage";
 import { PersonPage } from "./pages/PersonPage";
+import { ProjectPage } from "./pages/ProjectPage";
+import { ProjectsPage } from "./pages/ProjectsPage";
 import { ReviewPage } from "./pages/ReviewPage";
 import { SelfPage } from "./pages/SelfPage";
 import { SharePage } from "./pages/SharePage";
@@ -90,6 +93,9 @@ const router = createBrowserRouter([
       { path: "compartilhar", element: <SharePage /> },
       { path: "notas", element: <NotesPage /> },
       { path: "notas/:id", element: <NotePage /> },
+      { path: "projetos", element: <ProjectsPage /> },
+      { path: "projetos/:id", element: <ProjectPage /> },
+      { path: "metas", element: <GoalsPage /> },
       { path: "diario", element: <JournalPage /> },
       { path: "eu", element: <SelfPage /> },
       { path: "chat", element: <ChatPage /> },

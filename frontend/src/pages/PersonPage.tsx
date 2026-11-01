@@ -12,6 +12,7 @@ import { PersonForm } from "../components/PersonForm";
 import { PersonQuestions } from "../components/PersonQuestions";
 import { PersonPortal } from "../components/PersonPortal";
 import { BacklinksPanel } from "../components/Backlinks";
+import { ContactPanel } from "../components/ContactPanel";
 import { RecommendSheet } from "../components/RecommendSheet";
 import { RelatedItems } from "../components/RelatedItems";
 import { Avatar, Button, Checkbox, EmptyState, ErrorState, Input, Panel, Select, Skeleton, Spinner, Stamp, Tag, Textarea } from "../components/ui";
@@ -232,6 +233,7 @@ export function PersonPage() {
               <dd className="tabular text-[13.5px]">{formatDay(person.created_at.slice(0, 10))}</dd>
             </dl>
           </Panel>
+          <ContactPanel person={person} />
           <BacklinksPanel entityId={person.id} className="px-1" />
           <RelatedItems type="person" id={person.id} className="px-1" />
           {person.photo_url && (
