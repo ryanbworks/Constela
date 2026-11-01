@@ -6,6 +6,7 @@ from app.models.embedding import Embedding
 from app.models.inbox import InboxItem
 from app.models.entity import Attribute, Entity, Person
 from app.models.gift import Gift
+from app.models.growth import GOAL_STATUSES, HABIT_CADENCES, PROJECT_KINDS, PROJECT_STATUSES, Goal, Habit, HabitCheck, Project, Task
 from app.models.memory import Memory, MemoryEntity, MemoryRevision
 from app.models.relationship import RELATIONSHIP_TYPES, Relationship
 from app.models.user import User, UserSession
@@ -18,7 +19,12 @@ __all__ = [
     "Embedding",
     "Entity",
     "Extraction",
+    "GOAL_STATUSES",
     "Gift",
+    "Goal",
+    "HABIT_CADENCES",
+    "Habit",
+    "HabitCheck",
     "InboxItem",
     "JournalEntry",
     "Link",
@@ -28,9 +34,13 @@ __all__ = [
     "Message",
     "NOTE_KINDS",
     "Note",
+    "PROJECT_KINDS",
+    "PROJECT_STATUSES",
     "Person",
+    "Project",
     "RELATIONSHIP_TYPES",
     "Relationship",
+    "Task",
     "User",
     "UserSession",
 ]

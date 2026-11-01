@@ -1,6 +1,6 @@
 """Segundo cérebro: notas, entradas do diário e links entre itens.
 
-``Note`` é uma entidade (como ``Person``): aparece no mapa, pode ser alvo de links
+``Note`` é uma entidade (como ``Person``): compartilha a base do grafo, pode ser alvo de links
 ``[[Título]]`` e participa de relacionamentos. ``JournalEntry`` é um registro datado
 (um por dia). ``Link`` guarda, para cada texto, as entidades citadas com ``[[...]]``:
 é a base dos *backlinks* ("mencionado em").

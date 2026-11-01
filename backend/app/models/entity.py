@@ -7,10 +7,10 @@ campos específicos, compartilhando id, nome, origem e posição no mapa.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Date, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base, UTCDateTime, new_id, utcnow
@@ -58,6 +58,9 @@ class Person(Entity):
     photo_file: Mapped[str | None] = mapped_column(String(200), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_favorite: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Frequência de contato desejada ("quero falar a cada N dias") e último contato informado.
+    contact_every_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_contact_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     gifts: Mapped[list["Gift"]] = relationship(
         back_populates="person", cascade="all, delete-orphan", passive_deletes=True
