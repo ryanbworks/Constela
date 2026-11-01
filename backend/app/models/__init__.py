@@ -3,6 +3,7 @@
 from app.models.ai import AppSetting, Conflict, Conversation, Extraction, Message
 from app.models.brain import NOTE_KINDS, JournalEntry, Link, Note
 from app.models.embedding import Embedding
+from app.models.inbox import InboxItem
 from app.models.entity import Attribute, Entity, Person
 from app.models.gift import Gift
 from app.models.memory import Memory, MemoryEntity, MemoryRevision
@@ -18,6 +19,7 @@ __all__ = [
     "Entity",
     "Extraction",
     "Gift",
+    "InboxItem",
     "JournalEntry",
     "Link",
     "Memory",
