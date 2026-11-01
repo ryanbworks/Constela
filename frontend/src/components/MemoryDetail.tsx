@@ -8,6 +8,7 @@ import { useInvalidateData, useMemory } from "../lib/hooks";
 import type { MemoryKind } from "../lib/types";
 import { ConfirmDialog, Sheet, useToast } from "./overlays";
 import { PeoplePicker } from "./PeoplePicker";
+import { RelatedItems } from "./RelatedItems";
 import { Avatar, Button, Checkbox, ErrorState, Field, Input, Select, Spinner, Stamp, Textarea } from "./ui";
 
 export function MemoryDetail({ memoryId, onClose }: { memoryId: string | null; onClose: () => void }) {
@@ -145,6 +146,7 @@ export function MemoryDetail({ memoryId, onClose }: { memoryId: string | null; o
                 </ol>
               </details>
             )}
+            <RelatedItems type="memory" id={memory.id} onNavigate={onClose} />
           </div>
         )}
         {memory && editing && (

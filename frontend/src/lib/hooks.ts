@@ -18,8 +18,10 @@ import type {
   MemoryPage,
   PersonDetail,
   PersonSummary,
+  RelatedItem,
   Relationship,
   SearchResult,
+  SemanticStatus,
   SessionInfo,
   TimelineItem,
 } from "./types";
@@ -43,6 +45,9 @@ export const keys = {
   sessions: ["sessions"] as const,
   backups: ["backups"] as const,
   search: (q: string) => ["search", q] as const,
+  semanticSearch: (q: string) => ["semantic-search", q] as const,
+  semanticStatus: ["semantic-status"] as const,
+  related: (type: string, id: string) => ["related", type, id] as const,
 };
 
 export function useAuthStatus() {
@@ -179,11 +184,41 @@ export function useSearch(q: string) {
   });
 }
 
+/** Busca por significado: espera o usuário parar de digitar (cada consulta usa o modelo de embeddings). */
+export function useSemanticSearch(q: string) {
+  const debounced = useDebounced(q.trim(), 450);
+  return useQuery({
+    queryKey: keys.semanticSearch(debounced),
+    queryFn: () => api.get<RelatedItem[]>(`/semantic/search${qs({ q: debounced, limit: 6 })}`),
+    enabled: debounced.length >= 3,
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+export function useSemanticStatus() {
+  return useQuery({
+    queryKey: keys.semanticStatus,
+    queryFn: () => api.get<SemanticStatus>("/semantic/status"),
+    refetchInterval: (query) => (query.state.data?.running ? 2000 : false),
+  });
+}
+
+/** Itens parecidos com um item já indexado (não chama a IA: usa os vetores guardados). */
+export function useRelated(type: string, id: string | null | undefined) {
+  return useQuery({
+    queryKey: keys.related(type, id ?? ""),
+    queryFn: () => api.get<RelatedItem[]>(`/semantic/related${qs({ type, id })}`),
+    enabled: Boolean(id),
+    staleTime: 30_000,
+  });
+}
+
 /** Invalida tudo que depende de pessoas/memórias depois de uma alteração. */
 export function useInvalidateData() {
   const client = useQueryClient();
   return () => {
-    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions"];
+    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search"];
     return Promise.all(roots.map((root) => client.invalidateQueries({ queryKey: [root] })));
   };
 }

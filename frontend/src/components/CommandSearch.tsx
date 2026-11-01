@@ -4,7 +4,8 @@ import { Dialog } from "radix-ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { formatDay } from "../lib/format";
-import { useSearch } from "../lib/hooks";
+import { useSearch, useSemanticSearch } from "../lib/hooks";
+import { TypeBadge } from "./RelatedItems";
 import { Avatar, Spinner } from "./ui";
 
 interface Item {
@@ -12,9 +13,11 @@ interface Item {
   href: string;
   title: string;
   detail: string;
-  kind: "person" | "memory";
+  kind: "person" | "memory" | "semantic";
   photo?: string | null;
   count?: number;
+  type?: string;
+  typeLabel?: string;
 }
 
 /** Busca global (Ctrl+K): pessoas por nome/apelido e memórias por conteúdo. Navegável pelo teclado. */
@@ -24,6 +27,7 @@ export function CommandSearch({ open, onOpenChange }: { open: boolean; onOpenCha
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const { data, isFetching } = useSearch(open ? query : "");
+  const semantic = useSemanticSearch(open ? query : "");
 
   useEffect(() => {
     if (!open) setQuery("");
@@ -31,7 +35,7 @@ export function CommandSearch({ open, onOpenChange }: { open: boolean; onOpenCha
 
   const items: Item[] = useMemo(() => {
     if (!data || !query.trim()) return [];
-    return [
+    const exact = [
       ...data.people.map((p) => ({
         key: `p-${p.id}`,
         href: `/pessoas/${p.id}`,
@@ -49,7 +53,22 @@ export function CommandSearch({ open, onOpenChange }: { open: boolean; onOpenCha
         kind: "memory" as const,
       })),
     ];
-  }, [data, query]);
+    // Resultados por significado que a busca por palavras não trouxe.
+    const seen = new Set(exact.map((item) => item.href));
+    const meaning = (semantic.data ?? [])
+      .filter((item) => !seen.has(item.href))
+      .map((item) => ({
+        key: `s-${item.type}-${item.id}`,
+        href: item.href,
+        title: item.title,
+        detail: [item.type_label, item.snippet !== item.type_label ? item.snippet : null].filter(Boolean).join(" · "),
+        kind: "semantic" as const,
+        type: item.type,
+        typeLabel: item.type_label,
+      }));
+    return [...exact, ...meaning];
+  }, [data, query, semantic.data]);
+  const firstSemantic = items.findIndex((item) => item.kind === "semantic");
 
   useEffect(() => setActive(0), [items.length]);
 
@@ -104,11 +123,16 @@ export function CommandSearch({ open, onOpenChange }: { open: boolean; onOpenCha
           <div className="overflow-y-auto overscroll-contain p-2">
             {!query.trim() && <p className="px-3 py-6 text-text-3 text-[15px]">Digite um nome, apelido ou trecho de memória.</p>}
             {query.trim() && isFetching && !items.length && <Spinner className="px-3 py-6" label="Buscando" />}
-            {query.trim() && data && !isFetching && !items.length && (
+            {query.trim() && data && !isFetching && !semantic.isFetching && !items.length && (
               <p className="px-3 py-6 text-text-2 text-[15px]">Nada encontrado para “{query}”.</p>
             )}
             <ul id="search-results" role="listbox" aria-label="Resultados">
-              {items.map((item, index) => (
+              {items.map((item, index) => [
+                index === firstSemantic && (
+                  <li key="semantic-heading" role="presentation" className="catalog px-3 pt-3 pb-1 !text-[10px]">
+                    Relacionados por significado
+                  </li>
+                ),
                 <li
                   key={item.key}
                   id={`search-${item.key}`}
@@ -120,6 +144,8 @@ export function CommandSearch({ open, onOpenChange }: { open: boolean; onOpenCha
                 >
                   {item.kind === "person" ? (
                     <Avatar name={item.title} photoUrl={item.photo} size={36} memoryCount={item.count} />
+                  ) : item.kind === "semantic" ? (
+                    <TypeBadge type={item.type ?? ""} label={item.typeLabel ?? ""} />
                   ) : (
                     <span className="grid size-9 place-items-center rounded-full border border-line catalog !text-[9.5px] shrink-0">Mem</span>
                   )}
@@ -127,8 +153,8 @@ export function CommandSearch({ open, onOpenChange }: { open: boolean; onOpenCha
                     <span className="block truncate text-[15px]">{item.title}</span>
                     <span className="block truncate text-[13px] text-text-3">{item.detail}</span>
                   </span>
-                </li>
-              ))}
+                </li>,
+              ])}
             </ul>
           </div>
         </Dialog.Content>

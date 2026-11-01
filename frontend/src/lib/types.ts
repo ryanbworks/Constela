@@ -430,6 +430,38 @@ export interface AISettings {
   think: boolean;
   request_timeout: number;
   allow_remote: boolean;
+  semantic_enabled: boolean;
+  embed_model: string;
+}
+
+export interface SemanticCoverage {
+  label: string;
+  indexed: number;
+  total: number;
+}
+
+export interface SemanticStatus {
+  enabled: boolean;
+  model: string;
+  model_installed: boolean;
+  indexed: number;
+  total: number;
+  by_type: Record<string, SemanticCoverage>;
+  running: boolean;
+  last_run: string | null;
+  last_error: string | null;
+}
+
+/** Item encontrado pela busca por significado (qualquer tipo: memória, pessoa, nota...). */
+export interface RelatedItem {
+  type: string;
+  type_label: string;
+  id: string;
+  score: number;
+  title: string;
+  snippet: string;
+  href: string;
+  date: string | null;
 }
 
 export interface BackupInfo {

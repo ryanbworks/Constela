@@ -6,9 +6,9 @@ import { ConfirmDialog, useToast } from "../components/overlays";
 import { Button, Checkbox, ErrorState, Field, Input, PageHeader, Panel, Select, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { formatBytes, formatDateTime, relativeTime } from "../lib/format";
-import { keys, useAISettings, useAIStatus, useBackups, useDashboard, useInvalidateData, useSessions } from "../lib/hooks";
+import { keys, useAISettings, useAIStatus, useBackups, useDashboard, useInvalidateData, useSemanticStatus, useSessions } from "../lib/hooks";
 import { useTheme, type ThemeChoice } from "../lib/theme";
-import type { AISettings, BackupInfo } from "../lib/types";
+import type { AISettings, BackupInfo, SemanticStatus } from "../lib/types";
 
 function Section({ id, title, description, children }: { id: string; title: string; description?: ReactNode; children: ReactNode }) {
   return (
@@ -28,6 +28,7 @@ export function SettingsPage() {
       <PageHeader title="Configurações" />
       <Appearance />
       <AISection />
+      <SemanticSection />
       <InstallSection />
       <SecuritySection />
       <DataSection />
@@ -180,6 +181,120 @@ function AISection() {
           </div>
         </form>
       )}
+    </Section>
+  );
+}
+
+// ------------------------------------------------------ busca semântica
+function SemanticSection() {
+  const status = useSemanticStatus();
+  const settings = useAISettings();
+  const ai = useAIStatus();
+  const client = useQueryClient();
+  const toast = useToast();
+  const [model, setModel] = useState("");
+  useEffect(() => {
+    if (settings.data) setModel(settings.data.embed_model);
+  }, [settings.data]);
+
+  const saveSettings = useMutation({
+    mutationFn: (changes: Partial<AISettings>) => api.put<AISettings>("/ai/settings", { ...settings.data, ...changes }),
+    onSuccess: (saved) => {
+      client.setQueryData(keys.aiSettings, saved);
+      client.invalidateQueries({ queryKey: keys.semanticStatus });
+      toast({ title: "Busca por significado atualizada" });
+    },
+  });
+  const reindex = useMutation({
+    mutationFn: (rebuild: boolean) => api.post<SemanticStatus>(`/semantic/reindex${rebuild ? "?rebuild=true" : ""}`),
+    onSuccess: (data) => client.setQueryData(keys.semanticStatus, data),
+  });
+
+  const s = status.data;
+  const enabled = settings.data?.semantic_enabled ?? true;
+  const percent = s && s.total ? Math.round((s.indexed / s.total) * 100) : 0;
+  const installed = ai.data?.models ?? [];
+
+  return (
+    <Section
+      id="s-semantic"
+      title="Busca por significado"
+      description="Encontra notas, memórias e entradas do diário pelo assunto, mesmo sem as mesmas palavras (“mudar de emprego” acha “trocar de área”). Os vetores são gerados pelo Ollama neste computador e ficam no seu banco."
+    >
+      {status.error && <ErrorState error={status.error} />}
+      {s && (
+        <div className="flex flex-col gap-4">
+          <div className="rounded-ctl border border-line-soft px-4 py-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className={clsx("size-2.5 rounded-full", !enabled ? "bg-text-3" : s.model_installed ? "bg-ok" : "bg-danger")} aria-hidden />
+              <p className="flex-1 min-w-0 text-[14.5px]">
+                {!enabled ? (
+                  "Desativada: o Mental usa só a busca por palavras."
+                ) : s.model_installed ? (
+                  <>
+                    <span className="tabular">{s.indexed}</span> de <span className="tabular">{s.total}</span> itens indexados com <span className="font-medium">{s.model}</span>
+                    {s.running && <span className="text-text-3"> · indexando…</span>}
+                  </>
+                ) : (
+                  <span className="text-danger">
+                    Modelo “{s.model}” não instalado. No computador do servidor, execute: <code className="font-mono text-[13px]">ollama pull {s.model}</code>
+                  </span>
+                )}
+              </p>
+            </div>
+            {enabled && s.model_installed && (
+              <div className="mt-3 h-1.5 rounded-full bg-surface-2 overflow-hidden" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Cobertura do índice">
+                <div className="h-full bg-gold transition-[width] duration-500" style={{ width: `${percent}%` }} />
+              </div>
+            )}
+            {Object.keys(s.by_type).length > 0 && (
+              <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-text-3">
+                {Object.entries(s.by_type).map(([type, c]) => (
+                  <li key={type} className="tabular">
+                    {c.label}: {c.indexed}/{c.total}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {s.last_error && s.model_installed && <p className="mt-2 text-[13.5px] text-danger">{s.last_error}</p>}
+            {s.last_run && <p className="mt-1 text-[12.5px] text-text-3">Última rodada {relativeTime(s.last_run)}</p>}
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] items-end">
+            <Field label="Modelo de embeddings" hint="Recomendado: nomic-embed-text (leve, ótimo em CPU) ou bge-m3 (multilíngue, mais pesado). Ao trocar, reconstrua o índice.">
+              {(id) =>
+                installed.length ? (
+                  <Select id={id} value={model} onChange={(e) => setModel(e.target.value)}>
+                    {!installed.some((m) => m === model || m === `${model}:latest`) && <option value={model}>{model} (não instalado)</option>}
+                    {installed.map((m) => (
+                      <option key={m} value={m.replace(/:latest$/, "")}>
+                        {m}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <Input id={id} value={model} onChange={(e) => setModel(e.target.value)} />
+                )
+              }
+            </Field>
+            <Button onClick={() => saveSettings.mutate({ embed_model: model })} disabled={!settings.data || model === settings.data.embed_model} loading={saveSettings.isPending}>
+              Usar este modelo
+            </Button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Checkbox checked={enabled} onChange={(v) => saveSettings.mutate({ semantic_enabled: v })} label="Ativar busca por significado" className="mr-auto" />
+            <Button size="sm" onClick={() => reindex.mutate(false)} disabled={!enabled || !s.model_installed || s.running} loading={reindex.isPending} icon={<RefreshCw className="size-3.5" aria-hidden />}>
+              Indexar agora
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => reindex.mutate(true)} disabled={!enabled || !s.model_installed || s.running}>
+              Reconstruir índice
+            </Button>
+          </div>
+          {(saveSettings.error || reindex.error) && <p className="text-danger text-[14px]">{(saveSettings.error ?? reindex.error)?.message}</p>}
+        </div>
+      )}
+      {!s && !status.error && <Spinner />}
     </Section>
   );
 }
