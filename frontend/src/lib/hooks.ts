@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { api, qs } from "./api";
+import { api, ApiError, qs } from "./api";
 import type {
   AISettings,
   AIStatus,
@@ -13,7 +13,17 @@ import type {
   Dashboard,
   DuplicateCandidate,
   Extraction,
+  Backlink,
+  EntityRef,
   Graph,
+  JournalEntry,
+  JournalPage,
+  JournalPrompt,
+  JournalStats,
+  NoteDetail,
+  NotePage,
+  SelfProfile,
+  TagCount,
   MemoryDetail,
   MemoryPage,
   PersonDetail,
@@ -48,6 +58,16 @@ export const keys = {
   semanticSearch: (q: string) => ["semantic-search", q] as const,
   semanticStatus: ["semantic-status"] as const,
   related: (type: string, id: string) => ["related", type, id] as const,
+  notes: (params?: object) => ["notes", params ?? {}] as const,
+  note: (id: string) => ["note", id] as const,
+  noteTags: ["note-tags"] as const,
+  backlinks: (id: string) => ["backlinks", id] as const,
+  lookup: (q: string) => ["lookup", q] as const,
+  journal: (params?: object) => ["journal", params ?? {}] as const,
+  journalEntry: (day: string) => ["journal-entry", day] as const,
+  journalStats: (days: number) => ["journal-stats", days] as const,
+  journalPrompt: (day: string) => ["journal-prompt", day] as const,
+  self: ["self"] as const,
 };
 
 export function useAuthStatus() {
@@ -214,11 +234,86 @@ export function useRelated(type: string, id: string | null | undefined) {
   });
 }
 
+// ------------------------------------------------------------ segundo cérebro
+export function useNotes(params: { q?: string; kind?: string; tag?: string; pinned?: boolean; archived?: boolean; limit?: number }) {
+  return useQuery({
+    queryKey: keys.notes(params),
+    queryFn: () => api.get<NotePage>(`/notes${qs(params)}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useNote(id: string | undefined) {
+  return useQuery({ queryKey: keys.note(id ?? ""), queryFn: () => api.get<NoteDetail>(`/notes/${id}`), enabled: Boolean(id) });
+}
+
+export function useNoteTags() {
+  return useQuery({ queryKey: keys.noteTags, queryFn: () => api.get<TagCount[]>("/notes/tags") });
+}
+
+export function useBacklinks(entityId: string | undefined) {
+  return useQuery({
+    queryKey: keys.backlinks(entityId ?? ""),
+    queryFn: () => api.get<Backlink[]>(`/backlinks/${entityId}`),
+    enabled: Boolean(entityId),
+  });
+}
+
+/** Autocompletar de [[links]]: pessoas, notas, projetos e metas. */
+export function useEntityLookup(q: string | null) {
+  const debounced = useDebounced(q ?? "", 120);
+  return useQuery({
+    queryKey: keys.lookup(debounced),
+    queryFn: () => api.get<EntityRef[]>(`/entities/lookup${qs({ q: debounced, limit: 6 })}`),
+    enabled: q !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useJournal(params: { q?: string; from?: string; to?: string; limit?: number }) {
+  return useQuery({
+    queryKey: keys.journal(params),
+    queryFn: () => api.get<JournalPage>(`/journal${qs(params)}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Entrada de um dia. ``null`` quando ainda não há nada escrito nesse dia. */
+export function useJournalEntry(day: string) {
+  return useQuery({
+    queryKey: keys.journalEntry(day),
+    queryFn: async () => {
+      try {
+        return await api.get<JournalEntry>(`/journal/${day}`);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+  });
+}
+
+export function useJournalStats(days = 30) {
+  return useQuery({ queryKey: keys.journalStats(days), queryFn: () => api.get<JournalStats>(`/journal/stats${qs({ days })}`) });
+}
+
+export function useJournalPrompt(day: string) {
+  return useQuery({
+    queryKey: keys.journalPrompt(day),
+    queryFn: () => api.get<JournalPrompt>(`/journal/prompt${qs({ day })}`),
+    staleTime: Infinity,
+  });
+}
+
+export function useSelfProfile() {
+  return useQuery({ queryKey: keys.self, queryFn: () => api.get<SelfProfile>("/self") });
+}
+
 /** Invalida tudo que depende de pessoas/memórias depois de uma alteração. */
 export function useInvalidateData() {
   const client = useQueryClient();
   return () => {
-    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search"];
+    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self"];
     return Promise.all(roots.map((root) => client.invalidateQueries({ queryKey: [root] })));
   };
 }

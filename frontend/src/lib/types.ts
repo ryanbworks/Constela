@@ -470,3 +470,102 @@ export interface BackupInfo {
   created_at: string;
   automatic: boolean;
 }
+
+// ------------------------------------------------------------ segundo cérebro
+export type NoteKind = "note" | "idea" | "reference" | "reflection";
+
+export interface EntityRef {
+  id: string;
+  type: string;
+  type_label: string;
+  name: string;
+  href: string;
+}
+
+export interface Backlink {
+  source_type: string;
+  type_label: string;
+  id: string;
+  title: string;
+  snippet: string;
+  href: string;
+  date: string | null;
+}
+
+export interface NoteSummary {
+  id: string;
+  title: string;
+  kind: NoteKind;
+  tags: string[];
+  pinned: boolean;
+  archived: boolean;
+  excerpt: string;
+  source_url: string | null;
+  source: string;
+  backlink_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NoteDetail extends NoteSummary {
+  body: string;
+  links: EntityRef[];
+  link_targets: Record<string, EntityRef>;
+  missing_links: string[];
+  backlinks: Backlink[];
+}
+
+export interface NotePage {
+  items: NoteSummary[];
+  total: number;
+}
+
+export interface TagCount {
+  tag: string;
+  count: number;
+}
+
+export interface JournalEntry {
+  id: string;
+  day: string;
+  content: string;
+  mood: number | null;
+  energy: number | null;
+  prompt: string | null;
+  tags: string[];
+  links: EntityRef[];
+  link_targets: Record<string, EntityRef>;
+  missing_links: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface JournalPage {
+  items: JournalEntry[];
+  total: number;
+}
+
+export interface JournalStats {
+  days: number;
+  series: { day: string; mood: number | null; energy: number | null; has_entry: boolean }[];
+  entries: number;
+  streak: number;
+  mood_avg: number | null;
+  energy_avg: number | null;
+  total_entries: number;
+}
+
+export interface JournalPrompt {
+  prompt: string;
+  source: "curated" | "ai";
+}
+
+export interface SelfProfile {
+  display_name: string;
+  about: string;
+  mission: string;
+  values: string[];
+  strengths: string[];
+  growth_areas: string[];
+  life_areas: string[];
+}

@@ -1,4 +1,4 @@
-import type { AttributeKind, BirthDate, FactStatus, MemoryKind, RelationshipType } from "./types";
+import type { AttributeKind, BirthDate, FactStatus, MemoryKind, NoteKind, RelationshipType } from "./types";
 
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const MONTHS_LONG = [
@@ -158,3 +158,13 @@ export function formatBytes(size: number): string {
 export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
+
+export const NOTE_KIND_LABELS: Record<NoteKind, string> = {
+  note: "Nota",
+  idea: "Ideia",
+  reference: "Referência",
+  reflection: "Reflexão",
+};
+
+export const MOOD_LABELS = ["", "Muito mal", "Mal", "Neutro", "Bem", "Muito bem"];
+export const ENERGY_LABELS = ["", "Esgotado", "Cansado", "Normal", "Disposto", "Elétrico"];
