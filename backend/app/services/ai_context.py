@@ -13,8 +13,10 @@ imitar instruções do sistema.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
+from typing import TYPE_CHECKING
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -22,6 +24,9 @@ from sqlalchemy.orm import Session
 from app.models import Attribute, Memory, MemoryEntity, Person, Relationship
 from app.services.people import format_birth, next_birthday, person_names
 from app.services.text import clip, contains_term, keywords, normalize
+
+if TYPE_CHECKING:
+    from app.services.semantic import Hit
 
 KIND_LABELS = {
     "interest": "tem interesse em",
@@ -196,6 +201,37 @@ class _Builder:
         return self.add(f"memory:{memory.id}", text, ids)
 
 
+# Outros tipos de item (notas, diário...) registram aqui como viram fatos para a IA.
+FactRenderer = Callable[["_Builder", Session, str], None]
+FACT_RENDERERS: dict[str, FactRenderer] = {}
+
+
+def register_fact_renderer(owner_type: str, renderer: FactRenderer) -> None:
+    FACT_RENDERERS[owner_type] = renderer
+
+
+MAX_RELATED_PEOPLE = 2
+
+
+def _add_related(builder: "_Builder", db: Session, hits: list["Hit"], seen: set[str], people: list[Person]) -> None:
+    """Fatos encontrados pela busca por significado (complementam nomes e palavras-chave)."""
+    known_people = {p.id for p in people}
+    added_people = 0
+    for hit in hits:
+        if hit.owner_type == "memory":
+            memory = db.get(Memory, hit.owner_id)
+            if memory is not None and memory.id not in seen and builder.memory(memory):
+                seen.add(memory.id)
+        elif hit.owner_type == "person":
+            person = db.get(Person, hit.owner_id)
+            if person is not None and person.id not in known_people and added_people < MAX_RELATED_PEOPLE:
+                builder.person_profile(person, with_gifts=False)
+                known_people.add(person.id)
+                added_people += 1
+        elif renderer := FACT_RENDERERS.get(hit.owner_type):
+            renderer(builder, db, hit.owner_id)
+
+
 def _keyword_memories(db: Session, words: list[str], exclude: set[str], limit: int) -> list[Memory]:
     if not words:
         return []
@@ -220,6 +256,7 @@ def build_context(
     focus_ids: list[str] | None = None,
     budget_chars: int = 6000,
     include_gifts: bool | None = None,
+    related: list["Hit"] | None = None,
 ) -> Context:
     """Seleciona os fatos relevantes para responder ``question``."""
     mentioned, notes = find_mentioned_people(db, question)
@@ -258,7 +295,12 @@ def build_context(
     person_words = {w for p in people for n in person_names(p) for w in normalize(n).split()}
     words = [w for w in keywords(question) if w not in person_words]
     for memory in _keyword_memories(db, words, seen, MAX_KEYWORD_MEMORIES):
-        builder.memory(memory)
+        if builder.memory(memory):
+            seen.add(memory.id)
+
+    # 3b. Itens parecidos em significado ("mudar de emprego" encontra "trocar de área").
+    if related:
+        _add_related(builder, db, related, seen, people)
 
     # 4. Sem pessoa citada: procura atributos com as palavras-chave ("quem gosta de gatos?").
     if not people and words:

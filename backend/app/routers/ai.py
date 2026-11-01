@@ -40,6 +40,7 @@ from app.schemas.ai import (
 from app.schemas.common import OkResponse
 from app.services.ai_context import build_context, find_mentioned_people
 from app.services.ai_settings import AISettings, get_ai_settings, save_ai_settings
+from app.services import semantic
 from app.services.chat_actions import run_chat_action
 from app.services.extraction import ProposalError, apply_proposal, build_proposal, run_extraction
 from app.services.ollama import AIError, get_client
@@ -312,7 +313,8 @@ async def chat(body: ChatRequest, db: Session = Depends(get_db)) -> StreamingRes
                 focus.extend(sorted(ids)[:3])
                 break
 
-    context = build_context(db, body.message, focus_ids=focus, budget_chars=int(settings.num_ctx * 2.2))
+    related = await semantic.search(db, settings, body.message, limit=8)
+    context = build_context(db, body.message, focus_ids=focus, budget_chars=int(settings.num_ctx * 2.2), related=related)
     action_focus = list(focus)
     if not action_focus:
         for previous in reversed(history):
