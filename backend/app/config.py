@@ -14,6 +14,8 @@ Variáveis suportadas (todas opcionais — veja ``.env.example``):
 - ``SC_OLLAMA_URL`` / ``SC_OLLAMA_MODEL``: valores padrão da IA (editáveis na tela de configurações).
 - ``SC_AUTO_BACKUP_HOURS``: intervalo do backup automático (0 desativa).
 - ``SC_FRONTEND_DIST``: pasta com o build do frontend, servido em ``/`` se existir.
+- ``SC_SEMANTIC_INDEX_SECONDS``: intervalo máximo entre rodadas do indexador semântico
+  (padrão: 300; ele também roda alguns segundos após cada gravação). ``0`` desativa.
 """
 
 from __future__ import annotations
@@ -68,6 +70,7 @@ class Settings:
     ollama_model: str = "qwen3:4b"
     auto_backup_hours: int = 24
     auto_backup_keep: int = 10
+    semantic_index_seconds: int = 300
     frontend_dist: Path | None = None
     max_photo_bytes: int = 5 * 1024 * 1024
     max_backup_bytes: int = 500 * 1024 * 1024
@@ -122,6 +125,7 @@ def get_settings() -> Settings:
         ollama_model=os.environ.get("SC_OLLAMA_MODEL", "qwen3:4b"),
         auto_backup_hours=int(os.environ.get("SC_AUTO_BACKUP_HOURS", "24")),
         auto_backup_keep=int(os.environ.get("SC_AUTO_BACKUP_KEEP", "10")),
+        semantic_index_seconds=int(os.environ.get("SC_SEMANTIC_INDEX_SECONDS", "300")),
         frontend_dist=dist if (dist / "index.html").exists() else None,
     )
     settings.ensure_dirs()

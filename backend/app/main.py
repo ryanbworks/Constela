@@ -24,9 +24,11 @@ from app.config import get_settings
 from app.database import SessionLocal
 from app.migrate import run_migrations
 from app.models import User
-from app.routers import ai, auth, memories, overview, people, relationships, system
+from app.routers import ai, auth, memories, overview, people, relationships, semantic, system
 from app.security import CSRF_HEADER, get_setup_code
+from app.services import semantic_sources  # noqa: F401  (registra as fontes da busca semântica)
 from app.services.backup import maybe_auto_backup
+from app.services.semantic import background_loop as semantic_loop
 
 log = logging.getLogger("segundo_cerebro")
 
@@ -127,9 +129,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                 f"  informe o código de configuração: {code}\n" + "=" * 64
             )
             print(message, flush=True)
-    task = asyncio.create_task(_periodic_backups()) if get_settings().auto_backup_hours > 0 else None
+    settings = get_settings()
+    tasks = []
+    if settings.auto_backup_hours > 0:
+        tasks.append(asyncio.create_task(_periodic_backups()))
+    if settings.semantic_index_seconds > 0:
+        tasks.append(asyncio.create_task(semantic_loop(settings.semantic_index_seconds)))
     yield
-    if task:
+    for task in tasks:
         task.cancel()
 
 
@@ -144,7 +151,7 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json",
     )
 
-    for module in (auth, people, relationships, memories, overview, ai, system):
+    for module in (auth, people, relationships, memories, overview, ai, semantic, system):
         app.include_router(module.router)
 
     @app.get("/api/health", tags=["sistema"])
