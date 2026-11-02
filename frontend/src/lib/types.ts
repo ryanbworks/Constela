@@ -716,6 +716,9 @@ export interface Habit {
   recent: { day: string; done: boolean }[];
   total_checks: number;
   created_at: string;
+  /** build: algo a fazer; avoid: algo a evitar (o check-in é uma recaída). */
+  kind: "build" | "avoid";
+  last_slip: string | null;
 }
 
 export interface GoalDetail extends GoalSummary {

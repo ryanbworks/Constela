@@ -129,7 +129,7 @@ def test_stats_are_computed_by_the_server(auth_client):
         stats = reflection.compute_stats(db, LAST_WEEK_START, LAST_WEEK_END, TODAY)
     assert stats["days"] == 7 and stats["journal_entries"] == 2
     assert stats["mood_avg"] == 3.0 and stats["energy_avg"] == 3.5
-    assert stats["habits"] == [{"id": seeded["habit"]["id"], "name": "Correr", "cadence": "weekly", "done": 2, "expected": 3, "rate": 0.67}]
+    assert stats["habits"] == [{"id": seeded["habit"]["id"], "name": "Correr", "cadence": "weekly", "kind": "build", "done": 2, "expected": 3, "rate": 0.67}]
     assert stats["habit_rate"] == 0.67
     assert stats["people_contacted"] == [{"id": seeded["marina"]["id"], "name": "Marina"}]
     assert stats["decisions_made"] == 1 and stats["has_activity"] is True

@@ -76,7 +76,7 @@ def starter_suggestions(db: Session, person: Person | None = None, today: date |
     if decisions:
         out.append(f"Quero contar como foi a decisão \"{decisions[0].title}\"")
 
-    habits = [h for h in db.scalars(select(Habit).where(Habit.active.is_(True), Habit.cadence == "daily"))
+    habits = [h for h in db.scalars(select(Habit).where(Habit.active.is_(True), Habit.cadence == "daily", Habit.kind == "build"))
               if not habit_summary(h, today, days=1)["done_today"]]
     if habits:
         out.append(f"Já fiz {habits[0].name.lower()} hoje" if len(habits) == 1 else "Quais hábitos ainda faltam hoje?")

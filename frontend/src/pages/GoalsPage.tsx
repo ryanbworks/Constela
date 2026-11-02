@@ -27,7 +27,8 @@ export function GoalsPage() {
   const active = (goals.data ?? []).filter((g) => g.status === "active" || g.status === "paused");
   const closed = (goals.data ?? []).filter((g) => g.status === "achieved" || g.status === "abandoned");
   const habitList = habits.data ?? [];
-  const doneToday = habitList.filter((h) => h.done_today).length;
+  const buildList = habitList.filter((h) => h.kind !== "avoid");
+  const doneToday = buildList.filter((h) => h.done_today).length;
 
   return (
     <div className="max-w-[1180px]">
@@ -48,7 +49,7 @@ export function GoalsPage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-start">
         <section aria-labelledby="habits-title">
           <Panel className="px-4 py-3">
-            <SectionTitle id="habits-title" action={habitList.length > 0 && <span className="tabular text-[13px] text-text-3">{doneToday}/{habitList.length} hoje</span>}>
+            <SectionTitle id="habits-title" action={buildList.length > 0 && <span className="tabular text-[13px] text-text-3">{doneToday}/{buildList.length} hoje</span>}>
               Hábitos
             </SectionTitle>
             {habits.error && <ErrorState error={habits.error} onRetry={() => habits.refetch()} />}

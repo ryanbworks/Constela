@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
@@ -264,6 +265,7 @@ export function HabitForm({ open, onOpenChange, habit, goalId }: { open: boolean
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [cadence, setCadence] = useState<"daily" | "weekly">("daily");
+  const [kind, setKind] = useState<"build" | "avoid">("build");
   const [target, setTarget] = useState(3);
   const [goal, setGoal] = useState("");
   const [active, setActive] = useState(true);
@@ -275,6 +277,7 @@ export function HabitForm({ open, onOpenChange, habit, goalId }: { open: boolean
     setName(habit?.name ?? "");
     setDescription(habit?.description ?? "");
     setCadence(habit?.cadence ?? "daily");
+    setKind(habit?.kind ?? "build");
     setTarget(habit && habit.cadence === "weekly" ? habit.target : 3);
     setGoal(habit?.goal?.id ?? goalId ?? "");
     setActive(habit?.active ?? true);
@@ -282,7 +285,8 @@ export function HabitForm({ open, onOpenChange, habit, goalId }: { open: boolean
 
   const save = useMutation({
     mutationFn: () => {
-      const body = { name, description, cadence, target: cadence === "weekly" ? target : 1, goal_id: goal || null, ...(habit ? { active } : {}) };
+      const daily = kind === "avoid" ? "daily" : cadence;
+      const body = { name, description, cadence: daily, target: daily === "weekly" ? target : 1, goal_id: goal || null, ...(habit ? { active } : { kind }) };
       return habit ? api.patch<Habit>(`/habits/${habit.id}`, body) : api.post<Habit>("/habits", body);
     },
     onSuccess: async () => {
@@ -305,15 +309,34 @@ export function HabitForm({ open, onOpenChange, habit, goalId }: { open: boolean
       open={open}
       onOpenChange={onOpenChange}
       title={habit ? "Editar hábito" : "Novo hábito"}
-      description="Comece pequeno: um hábito que você consegue cumprir num dia ruim."
+      description={kind === "avoid" ? "Conte os dias sem. Recaída não zera o que você aprendeu: anote o motivo e siga." : "Comece pequeno: um hábito que você consegue cumprir num dia ruim."}
       onSubmit={() => save.mutate()}
       saving={save.isPending}
       disabled={!name.trim()}
       error={save.error ?? remove.error}
       submitLabel={habit ? "Salvar" : "Criar hábito"}
     >
-      <Field label="Hábito">{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Ler 10 páginas" maxLength={200} autoFocus />}</Field>
-      <div className="grid gap-4 sm:grid-cols-2">
+      {!habit && (
+        <div role="radiogroup" aria-label="Tipo de hábito" className="grid grid-cols-2 gap-2">
+          {([["build", "Construir", "algo para fazer"], ["avoid", "Evitar", "algo para largar"]] as const).map(([value, label, hint]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={kind === value}
+              onClick={() => setKind(value)}
+              className={clsx("rounded-ctl border px-3 py-2 text-left", kind === value ? "border-gold-fg bg-gold-soft" : "border-line hover:border-text-3")}
+            >
+              <span className="block text-[15px] font-medium">{label}</span>
+              <span className="block text-[13px] text-text-3">{hint}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <Field label={kind === "avoid" ? "O que você quer evitar" : "Hábito"}>
+        {(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "avoid" ? "Ex.: TikTok" : "Ex.: Ler 10 páginas"} maxLength={200} autoFocus />}
+      </Field>
+      {kind === "build" && <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Frequência">
           {(id) => (
             <Select id={id} value={cadence} onChange={(e) => setCadence(e.target.value as "daily" | "weekly")}>
@@ -335,7 +358,7 @@ export function HabitForm({ open, onOpenChange, habit, goalId }: { open: boolean
             )}
           </Field>
         )}
-      </div>
+      </div>}
       <Field label="Meta relacionada">
         {(id) => (
           <Select id={id} value={goal} onChange={(e) => setGoal(e.target.value)}>

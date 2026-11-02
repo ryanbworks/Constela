@@ -18,8 +18,10 @@ export function TodayPanel({ data, conflicts, pending, className }: { data: Toda
   const { data: inbox } = useInboxCount();
   const openInbox = inbox?.open ?? 0;
   const { data: study } = useStudySummary();
-  const habits = data.habits.filter((h) => (h.cadence === "daily" ? !h.done_today : h.period_done < h.period_target));
-  const doneHabits = data.habits.length - habits.length;
+  const build = data.habits.filter((h) => h.kind !== "avoid");
+  const avoiding = data.habits.filter((h) => h.kind === "avoid");
+  const habits = build.filter((h) => (h.cadence === "daily" ? !h.done_today : h.period_done < h.period_target));
+  const doneHabits = build.length - habits.length;
   const review = conflicts + pending;
 
   const entries: ReactNode[] = [
@@ -34,6 +36,13 @@ export function TodayPanel({ data, conflicts, pending, className }: { data: Toda
     )),
     ...data.tasks_due.map((t) => <TaskEntry key={`t-${t.id}`} task={t} />),
     ...habits.map((h) => <HabitEntry key={`h-${h.id}`} habit={h} />),
+    // Evitar: incentivo, não cobrança. Mostra os dias sem; depois de uma recaída, só o recomeço.
+    ...avoiding.map((h) => (
+      <Entry key={`a-${h.id}`} label="Evitar" href="/metas" trailing={h.done_today ? `${h.streak} d` : undefined}>
+        <span className="truncate">{h.done_today ? `${h.streak} ${h.streak === 1 ? "dia" : "dias"} sem ${h.name}` : `Recomeçando sem ${h.name}`}</span>
+        <Meta>{h.done_today ? "segue firme" : "recaída hoje, amanhã conta de novo"}</Meta>
+      </Entry>
+    )),
     studyEntry(study),
     study && study.cards_due > 0 && (
       <Entry key="cards" label="Cards" href="/estudos/revisar" trailing={String(study.cards_due)}>

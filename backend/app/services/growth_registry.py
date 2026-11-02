@@ -103,6 +103,12 @@ def render_goal(builder: _Builder, db: Session, goal_id: str) -> None:
 
 def render_habit(builder: _Builder, habit: Habit, today: date) -> None:
     summary = habit_summary(habit, today)
+    if habit.kind == "avoid":
+        slips = [c for c in habit.checks if c.note][-3:]
+        motives = f"; últimos motivos de recaída: {'; '.join(clip(c.note, 80) for c in slips)}" if slips else ""
+        last = f", última recaída em {_br(summary['last_slip'])}" if summary["last_slip"] else ""
+        builder.add(f"habit:{habit.id}", f"Hábito de evitar “{habit.name}”: {summary['streak']} dia(s) sem{last}{motives}")
+        return
     period = "hoje" if habit.cadence == "daily" else "nesta semana"
     cadence = "diário" if habit.cadence == "daily" else f"{habit.target}x por semana"
     builder.add(

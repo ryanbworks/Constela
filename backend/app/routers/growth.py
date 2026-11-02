@@ -22,6 +22,7 @@ from app.schemas.growth import (
     HabitCheckIn,
     HabitCreate,
     HabitOut,
+    HabitSlipIn,
     HabitUpdate,
     ProjectCreate,
     ProjectDetail,
@@ -38,6 +39,7 @@ from app.services.growth import (
     habit_summary,
     project_task_counts,
     reconnect_list,
+    record_slip,
     refresh_goal,
     refresh_project,
     set_goal_status,
@@ -246,7 +248,7 @@ def habit_out(db: Session, habit: Habit, today: date | None = None) -> HabitOut:
     goal = db.get(Goal, habit.goal_id) if habit.goal_id else None
     return HabitOut(
         id=habit.id, name=habit.name, description=habit.description, cadence=habit.cadence, target=habit.target,
-        goal=_ref(goal), active=habit.active, created_at=habit.created_at,
+        goal=_ref(goal), active=habit.active, created_at=habit.created_at, kind=habit.kind,
         **habit_summary(habit, today or date.today()),
     )
 
@@ -340,6 +342,8 @@ def create_habit(body: HabitCreate, db: Session = Depends(get_db)) -> HabitOut:
     if body.goal_id:
         _get(db, Goal, body.goal_id, "Meta")
     data = body.model_dump()
+    if data["kind"] == "avoid":
+        data["cadence"] = "daily"  # evitar é sempre dia a dia
     if data["cadence"] == "daily":
         data["target"] = 1
     habit = Habit(**data)
@@ -371,6 +375,21 @@ def check_habit(habit_id: str, body: HabitCheckIn, db: Session = Depends(get_db)
     if day > date.today():
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Não dá para marcar um dia que ainda não chegou.")
     toggle_check(db, habit, day, body.done, body.note)
+    db.commit()
+    db.refresh(habit)
+    return habit_out(db, habit)
+
+
+@router.post("/habits/{habit_id}/slip", response_model=HabitOut)
+def slip_habit(habit_id: str, body: HabitSlipIn, db: Session = Depends(get_db)) -> HabitOut:
+    """Recaída num hábito de evitar. A sequência de dias recomeça."""
+    habit = _get(db, Habit, habit_id, "Hábito")
+    if habit.kind != "avoid":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Recaída só vale para hábitos do tipo Evitar.")
+    try:
+        record_slip(db, habit, body.day or date.today(), body.note)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     db.commit()
     db.refresh(habit)
     return habit_out(db, habit)

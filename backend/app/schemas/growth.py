@@ -17,6 +17,7 @@ ProjectKind = Literal["project", "area"]
 ProjectStatus = Literal["active", "paused", "done", "archived"]
 GoalStatus = Literal["active", "paused", "achieved", "abandoned"]
 Cadence = Literal["daily", "weekly"]
+HabitKind = Literal["build", "avoid"]
 
 
 # ------------------------------------------------------------------ projetos
@@ -147,6 +148,8 @@ class HabitOut(Schema):
     recent: list[HabitDay]
     total_checks: int
     created_at: datetime
+    kind: str = "build"
+    last_slip: date | None = None
 
 
 class GoalDetail(GoalSummary):
@@ -164,6 +167,7 @@ class HabitCreate(Schema):
     cadence: Cadence = "daily"
     target: int = Field(1, ge=1, le=7)
     goal_id: str | None = Field(None, max_length=32)
+    kind: HabitKind = "build"
 
 
 class HabitUpdate(Schema):
@@ -173,6 +177,13 @@ class HabitUpdate(Schema):
     target: int | None = Field(None, ge=1, le=7)
     goal_id: str | None = Field(None, max_length=32)
     active: bool | None = None
+
+
+class HabitSlipIn(Schema):
+    """Recaída num hábito de evitar, com o motivo (o que estava sentindo, onde estava...)."""
+
+    day: date | None = None
+    note: Annotated[str, Field(max_length=300), AfterValidator(_clean_text)] = ""
 
 
 class HabitCheckIn(Schema):

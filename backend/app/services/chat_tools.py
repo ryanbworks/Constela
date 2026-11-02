@@ -20,13 +20,13 @@ from app.services import reflection
 from app.services.dates import resolve_date
 from app.services.ai_context import sanitize
 from app.services.extraction import _grounded
-from app.services.growth import refresh_goal, refresh_project, toggle_check
+from app.services.growth import habit_summary, record_slip, refresh_goal, refresh_project, toggle_check
 from app.services.journal import get_entry, upsert_entry
 from app.services.notes import create_note
 from app.services.text import clip, contains_term, keywords, normalize
 
 STUDY_KINDS = ["study_log", "study_start", "study_stop", "flashcard", "study_plan"]
-TOOL_KINDS = ["note", "task", "journal", "habit_check", "decision", "inbox", "goal", "project", *STUDY_KINDS]
+TOOL_KINDS = ["note", "task", "journal", "habit_check", "habit_slip", "decision", "inbox", "goal", "project", *STUDY_KINDS]
 
 ACT_SCHEMA = {
     "type": "object",
@@ -50,6 +50,8 @@ ACT_PROMPT = """- act: pedidos para organizar algo que NÃO é um fato sobre uma
     mood de 1 a 5 só se ele disser como se sente.
   habit_check: o usuário conta que cumpriu um hábito ("treinei hoje", "li 20 páginas") ->
     target com o nome do hábito da lista <habitos>; date se não for hoje.
+  habit_slip: o usuário conta que fez algo que quer evitar ("vi 1h de TikTok na cama,
+    tava ansioso", "fumei hoje") -> target com o hábito de <evitar>, text com o motivo, date se não for hoje.
   decision: "decidi ..." sobre a própria vida -> title com a decisão, text com o motivo,
     date com quando quer reavaliar, se disser.
   inbox: "guarda isso pra ver depois" -> text.
@@ -99,14 +101,17 @@ class ToolResult:
 
 def tool_context(db: Session) -> str:
     """Nomes de hábitos e projetos ativos, para a IA reconhecer "treinei" ou "no projeto X"."""
-    habits = [h.name for h in db.scalars(select(Habit).where(Habit.active.is_(True)).order_by(Habit.name).limit(30))]
+    active = list(db.scalars(select(Habit).where(Habit.active.is_(True)).order_by(Habit.name).limit(60)))
+    habits = [h.name for h in active if h.kind != "avoid"][:30]
+    avoid = [h.name for h in active if h.kind == "avoid"][:30]
     projects = [p.name for p in db.scalars(select(Project).where(Project.status == "active").order_by(Project.name).limit(30))]
     subjects = [s.name for s in db.scalars(select(Subject).where(Subject.archived.is_(False)).order_by(Subject.name).limit(30))]
     # Só os nomes passam pela proteção contra injeção; as tags continuam tags.
     def clean(names: list[str]) -> str:
         return sanitize(str(names))
 
-    return f"<habitos>{clean(habits)}</habitos>\n<projetos>{clean(projects)}</projetos>\n<materias>{clean(subjects)}</materias>"
+    return (f"<habitos>{clean(habits)}</habitos>\n<evitar>{clean(avoid)}</evitar>\n"
+            f"<projetos>{clean(projects)}</projetos>\n<materias>{clean(subjects)}</materias>")
 
 
 # Pedidos de lembrete: "me lembra de comprar ração" vira a tarefa "Comprar ração".
@@ -297,6 +302,30 @@ def _study_tool(db: Session, kind: str, data: dict, text: str, today: date) -> T
                       suggestions=["Quantos cards tenho para revisar?"])
 
 
+def _slip(db: Session, data: dict, text: str, today: date) -> ToolResult:
+    """Recaída num hábito de evitar: registra sem julgar e lembra do que já foi conquistado."""
+    habits = list(db.scalars(select(Habit).where(Habit.active.is_(True), Habit.kind == "avoid")))
+    if not habits:
+        return ToolResult("Você ainda não tem um hábito do tipo Evitar. Crie um em Metas e hábitos (ex.: \"TikTok\") "
+                          "e eu passo a contar os dias sem e os motivos das recaídas.", changed=False)
+    found = _match([(h.name, h) for h in habits], str(data.get("target") or ""), text)
+    if len(found) != 1:
+        found = habits if len(habits) == 1 else found
+    if len(found) != 1:
+        return ToolResult("Qual hábito? " + ", ".join(h.name for h in (found or habits)[:6]) + ".", changed=False)
+    habit = found[0]
+    day = _when(data.get("date"), today) or today
+    if day > today:
+        return ToolResult("Não dá para registrar um dia que ainda não chegou.", changed=False)
+    before = habit_summary(habit, today)["streak"]
+    reason = data.get("text") if isinstance(data.get("text"), str) and _grounded(data["text"], normalize(text)) else ""
+    record_slip(db, habit, day, clip(reason or text, 300))
+    held = f" Antes disso foram {before} dia(s) sem." if before else ""
+    why = f" Anotei o motivo: {clip(reason, 120)}." if reason else ""
+    return ToolResult(f"Registrei, sem drama: a sequência de **{habit.name}** recomeça.{held}{why}", area="habit",
+                      suggestions=[f"O que costuma me fazer cair em {habit.name.lower()}?", "O que posso fazer no lugar quando der vontade?"])
+
+
 def run_tool(db: Session, data: dict, text: str, today: date | None = None) -> ToolResult:
     today = today or date.today()
     kind = data.get("kind")
@@ -334,8 +363,10 @@ def run_tool(db: Session, data: dict, text: str, today: date | None = None) -> T
         verb = "Acrescentei ao" if entry and entry.content.strip() else "Escrevi no"
         return ToolResult(f"{verb} diário de hoje.", area="journal",
                           suggestions=["Como foi minha semana até agora?", "Me faz uma pergunta para o diário"])
+    if kind == "habit_slip":
+        return _slip(db, data, text, today)
     if kind == "habit_check":
-        habits = list(db.scalars(select(Habit).where(Habit.active.is_(True))))
+        habits = list(db.scalars(select(Habit).where(Habit.active.is_(True), Habit.kind == "build")))
         if not habits:
             return ToolResult("Você ainda não tem hábitos cadastrados. Crie um em Metas e depois é só me contar quando cumprir.", changed=False)
         found = _match([(h.name, h) for h in habits], str(data.get("target") or ""), text)

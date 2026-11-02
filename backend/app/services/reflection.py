@@ -126,6 +126,20 @@ def _utc_bounds(start: date, end: date) -> tuple[datetime, datetime]:
 
 
 # =============================================================== estatísticas
+_PERIODS = (("de madrugada", range(0, 5)), ("de manhã", range(5, 12)), ("à tarde", range(12, 18)), ("à noite", range(18, 24)))
+
+
+def _slip_stats(habit: Habit, checks: list[HabitCheck]) -> dict:
+    """Recaídas: quantas, em que faixa do dia (só as registradas no próprio dia) e os motivos."""
+    by_period: dict[str, int] = {}
+    for check in checks:
+        moment = check.created_at.astimezone()
+        if moment.date() != check.day:
+            continue  # registrada depois: o horário do registro não diz quando aconteceu
+        label = next(name for name, hours in _PERIODS if moment.hour in hours)
+        by_period[label] = by_period.get(label, 0) + 1
+    return {"id": habit.id, "name": habit.name, "slips": len(checks), "by_period": by_period,
+            "notes": [c.note for c in checks if c.note]}
 def _habit_expected(habit: Habit, start: date, end: date) -> int:
     first = max(start, habit.created_at.astimezone().date())
     if first > end:
@@ -148,15 +162,21 @@ def compute_stats(db: Session, start: date, end: date, today: date | None = None
     energies = [e.energy for e in entries if e.energy]
 
     habits = []
+    avoid: list[dict] = []
     total_done = total_expected = 0
     for habit in db.scalars(select(Habit).where(Habit.active.is_(True)).order_by(Habit.created_at)):
         expected = _habit_expected(habit, start, last)
         if not expected:
             continue
-        done = db.scalar(
-            select(func.count()).select_from(HabitCheck).where(HabitCheck.habit_id == habit.id, HabitCheck.day >= start, HabitCheck.day <= last)
-        ) or 0
-        habits.append({"id": habit.id, "name": habit.name, "cadence": habit.cadence, "done": done, "expected": expected, "rate": round(min(done / expected, 1), 2)})
+        checks = list(db.scalars(select(HabitCheck).where(HabitCheck.habit_id == habit.id, HabitCheck.day >= start, HabitCheck.day <= last)))
+        if habit.kind == "avoid":
+            # Evitar: "feito" é um dia sem recaída; as recaídas vão para os números de evitar.
+            done = expected - len(checks)
+            avoid.append(_slip_stats(habit, checks))
+        else:
+            done = len(checks)
+        habits.append({"id": habit.id, "name": habit.name, "cadence": habit.cadence, "kind": habit.kind, "done": done,
+                       "expected": expected, "rate": round(min(done / expected, 1), 2)})
         total_done += min(done, expected)
         total_expected += expected
 
@@ -203,6 +223,7 @@ def compute_stats(db: Session, start: date, end: date, today: date | None = None
         "people_contacted": [{"id": p.id, "name": p.name} for p in people[:12]],
         "people_contacted_count": len(people),
         "study": study,
+        "avoid": avoid,
     }
     stats["has_activity"] = bool(
         stats["journal_entries"] or total_done or stats["notes_created"] or stats["memories_created"]
@@ -242,7 +263,17 @@ def _stats_lines(stats: dict, start: date, end: date) -> list[tuple[str, str]]:
     if stats["energy_avg"] is not None:
         summary += f", energia média {_num(stats['energy_avg'])}/5"
     lines.append(("stats:journal", summary))
+    for item in stats.get("avoid") or []:
+        line = f"Hábito de evitar “{item['name']}”: {item['slips']} recaída(s) no período"
+        if item["slips"] and item["by_period"]:
+            top, count = max(item["by_period"].items(), key=lambda kv: kv[1])
+            line += f" ({count} de {item['slips']} {top})"
+        if item["notes"]:
+            line += "; motivos anotados: " + "; ".join(item["notes"][:4])
+        lines.append((f"stats:avoid:{item['id']}", line))
     for habit in stats["habits"]:
+        if habit.get("kind") == "avoid":
+            continue
         unit = "dias" if habit["cadence"] == "daily" else "vezes"
         lines.append((f"stats:habit:{habit['id']}", f"Hábito “{habit['name']}”: {habit['done']} de {habit['expected']} {unit} no período"))
     activity = (

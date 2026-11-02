@@ -107,7 +107,33 @@ def habit_streak(habit: Habit, checked: set[date], today: date) -> int:
     return count
 
 
+def avoid_summary(habit: Habit, today: date, days: int = 14) -> dict:
+    """Hábito de evitar: cada check-in é uma recaída. A sequência são os dias desde a última
+    (ou desde que o hábito foi criado). "Feito hoje" é "sem recaída hoje"."""
+    slips = {c.day for c in habit.checks}
+    start = habit.created_at.astimezone().date()
+    past = [d for d in slips if d <= today]
+    last = max(past) if past else None
+    streak = (today - last).days if last else (today - start).days
+    window = [today - timedelta(days=i) for i in range(29, -1, -1) if today - timedelta(days=i) >= start]
+    clean = sum(1 for d in window if d not in slips)
+    recent = [today - timedelta(days=i) for i in range(days - 1, -1, -1)]
+    return {
+        "streak": max(streak, 0),
+        "done_today": today not in slips,
+        "period_done": 0 if today in slips else 1,
+        "period_target": 1,
+        "completion_rate": round(clean / len(window), 2) if window else 1.0,
+        # Para evitar, "done" é um dia limpo; dias antes de criar o hábito não contam como limpos.
+        "recent": [{"day": d, "done": d >= start and d not in slips} for d in recent],
+        "total_checks": len(slips),
+        "last_slip": last,
+    }
+
+
 def habit_summary(habit: Habit, today: date, days: int = 14) -> dict:
+    if habit.kind == "avoid":
+        return avoid_summary(habit, today, days)
     checked = {c.day for c in habit.checks}
     if habit.cadence == "daily":
         period_done = 1 if today in checked else 0
@@ -129,6 +155,7 @@ def habit_summary(habit: Habit, today: date, days: int = 14) -> dict:
         "completion_rate": round(rate, 2),
         "recent": [{"day": d, "done": d in checked} for d in recent],
         "total_checks": len(checked),
+        "last_slip": None,
     }
 
 
@@ -145,6 +172,21 @@ def toggle_check(db: Session, habit: Habit, day: date, done: bool | None = None,
         db.delete(existing)
     db.flush()
     return wanted
+
+
+def record_slip(db: Session, habit: Habit, day: date, note: str = "") -> HabitCheck:
+    """Registra uma recaída. No mesmo dia, junta os motivos em vez de duplicar."""
+    if day > date.today():
+        raise ValueError("Não dá para registrar um dia que ainda não chegou.")
+    check = db.scalar(select(HabitCheck).where(HabitCheck.habit_id == habit.id, HabitCheck.day == day))
+    note = (note or "").strip()
+    if check is None:
+        check = HabitCheck(day=day, note=note[:300] or None)
+        habit.checks.append(check)
+    elif note:
+        check.note = f"{check.note} · {note}"[:300] if check.note else note[:300]
+    db.flush()
+    return check
 
 
 # ----------------------------------------------------------------- contatos

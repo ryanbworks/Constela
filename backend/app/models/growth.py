@@ -19,6 +19,8 @@ PROJECT_KINDS = ("project", "area")
 PROJECT_STATUSES = ("active", "paused", "done", "archived")
 GOAL_STATUSES = ("active", "paused", "achieved", "abandoned")
 HABIT_CADENCES = ("daily", "weekly")
+# build: algo a fazer (o check-in é "fiz"); avoid: algo a evitar (o check-in é uma recaída).
+HABIT_KINDS = ("build", "avoid")
 
 
 class Project(Entity):
@@ -86,6 +88,7 @@ class Habit(Base):
     target: Mapped[int] = mapped_column(Integer, default=1)
     goal_id: Mapped[str | None] = mapped_column(ForeignKey("goals.id", ondelete="SET NULL"), nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    kind: Mapped[str] = mapped_column(String(8), default="build")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
