@@ -25,6 +25,7 @@ import { ReviewsPage } from "./pages/ReviewsPage";
 import { SelfPage } from "./pages/SelfPage";
 import { SharePage } from "./pages/SharePage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { StudyPage } from "./pages/StudyPage";
 
 // O mapa (React Flow) é carregado só quando aberto, para o app iniciar mais rápido no celular.
 const MapPage = lazy(() => import("./pages/MapPage").then((m) => ({ default: m.MapPage })));
@@ -98,6 +99,7 @@ const router = createBrowserRouter([
       { path: "projetos", element: <ProjectsPage /> },
       { path: "projetos/:id", element: <ProjectPage /> },
       { path: "metas", element: <GoalsPage /> },
+      { path: "estudos", element: <StudyPage /> },
       { path: "diario", element: <JournalPage /> },
       { path: "decisoes", element: <DecisionsPage /> },
       { path: "revisoes", element: <ReviewsPage /> },

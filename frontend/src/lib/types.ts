@@ -849,3 +849,56 @@ export interface TodayPanel {
   rediscover: RediscoverItem | null;
   latest_review: ReviewSummary | null;
 }
+
+// ------------------------------------------------------------------ estudos
+export interface Subject {
+  id: string;
+  name: string;
+  description: string;
+  goal: EntityRef | null;
+  weekly_target_minutes: number;
+  exam_date: string | null;
+  archived: boolean;
+  week_minutes: number;
+  week_sessions: number;
+  remaining_minutes: number;
+  last_studied: string | null;
+  created_at: string;
+}
+
+export interface StudySession {
+  id: string;
+  subject: EntityRef;
+  started_at: string;
+  ended_at: string | null;
+  minutes: number;
+  source: "timer" | "chat" | "manual" | "calendar";
+  focus: number | null;
+  notes: string;
+  auto_closed: boolean;
+  running: boolean;
+}
+
+export interface SubjectDetail extends Subject {
+  sessions: StudySession[];
+  total_minutes: number;
+  backlinks: Backlink[];
+}
+
+export interface StudyTimer {
+  active: StudySession | null;
+  finished?: StudySession | null;
+  auto_closed?: StudySession | null;
+}
+
+export interface StudySummary {
+  week_start: string;
+  week_end: string;
+  total_minutes: number;
+  target_minutes: number;
+  streak: number;
+  days_studied: string[];
+  subjects: Subject[];
+  today: StudySession[];
+  active: StudySession | null;
+}

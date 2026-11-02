@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import get_db
 from app.deps import require_auth
-from app.models import Attribute, Decision, Gift, Goal, Habit, JournalEntry, Link, Memory, Note, Person, Project, Relationship, Review, Task
+from app.models import Attribute, Decision, Gift, Goal, Habit, JournalEntry, Link, Memory, Note, Person, Project, Relationship, Review, StudySession, Subject, Task
 from app.schemas.common import OkResponse, Schema
 from app.services import backup as backups
 from app.services import demo
@@ -214,6 +214,22 @@ def export_json(db: Session = Depends(get_db)) -> Response:
                 "checks": [c.day.isoformat() for c in h.checks],
             }
             for h in db.scalars(select(Habit).order_by(Habit.created_at))
+        ],
+        "subjects": [
+            {
+                "id": s.id, "name": s.name, "description": s.description, "goal_id": s.goal_id,
+                "weekly_target_minutes": s.weekly_target_minutes, "archived": s.archived,
+                "exam_date": s.exam_date.isoformat() if s.exam_date else None,
+            }
+            for s in db.scalars(select(Subject).order_by(Subject.created_at))
+        ],
+        "study_sessions": [
+            {
+                "subject_id": x.subject_id, "started_at": x.started_at.isoformat(),
+                "ended_at": x.ended_at.isoformat() if x.ended_at else None, "minutes": x.minutes,
+                "source": x.source, "focus": x.focus, "notes": x.notes,
+            }
+            for x in db.scalars(select(StudySession).order_by(StudySession.started_at))
         ],
         "decisions": [
             {

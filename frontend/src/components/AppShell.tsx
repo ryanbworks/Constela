@@ -6,6 +6,7 @@ import {
   CircleUserRound,
   FolderKanban,
   Goal,
+  GraduationCap,
   House,
   Inbox,
   LogOut,
@@ -31,6 +32,7 @@ import { AppActionsContext, type AppActions, type CaptureOptions } from "./app-c
 import { ChatPanel } from "./ChatPanel";
 import { CommandSearch } from "./CommandSearch";
 import { ConstellationBurst } from "./ConstellationBurst";
+import { TimerPill } from "./FocusTimer";
 import { MemoryCapture } from "./MemoryCapture";
 import { PageEnter } from "./PageEnter";
 import { Sheet } from "./overlays";
@@ -69,6 +71,7 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
       { to: "/eu", label: "Eu", icon: CircleUserRound },
       { to: "/diario", label: "Diário", icon: NotebookPen },
       { to: "/metas", label: "Metas e hábitos", icon: Goal },
+      { to: "/estudos", label: "Estudos", icon: GraduationCap },
       { to: "/decisoes", label: "Decisões", icon: Signpost },
       { to: "/revisoes", label: "Revisões", icon: CalendarRange },
     ],
@@ -272,6 +275,7 @@ export function AppShell() {
             <IconButton label="Buscar" className="ml-auto sm:hidden" onClick={() => setSearchOpen(true)}>
               <Search className="size-5" aria-hidden />
             </IconButton>
+            <TimerPill className="shrink-0" />
             <div className="hidden lg:flex ml-auto items-center gap-3">
               <AIStatusDot />
               {!onChatPage && (

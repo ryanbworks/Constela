@@ -20,10 +20,10 @@ from app.models import Entity, Link, Person
 from app.services.text import clip, normalize
 
 LINK_PATTERN = re.compile(r"\[\[([^\[\]|\n]{1,200})(?:\|([^\[\]\n]{1,200}))?\]\]")
-LINKABLE_TYPES = ("person", "note", "project", "goal")
+LINKABLE_TYPES = ("person", "note", "project", "goal", "subject")
 # Em empate de nomes, pessoas vêm primeiro (é o uso mais comum no Mental).
-TYPE_PRIORITY = {"person": 0, "project": 1, "goal": 2, "note": 3}
-TYPE_LABELS = {"person": "Pessoa", "note": "Nota", "project": "Projeto", "goal": "Meta"}
+TYPE_PRIORITY = {"person": 0, "project": 1, "goal": 2, "subject": 3, "note": 4}
+TYPE_LABELS = {"person": "Pessoa", "note": "Nota", "project": "Projeto", "goal": "Meta", "subject": "Matéria"}
 
 
 def entity_href(entity: Entity) -> str:
@@ -32,6 +32,7 @@ def entity_href(entity: Entity) -> str:
         "note": f"/notas/{entity.id}",
         "project": f"/projetos/{entity.id}",
         "goal": f"/metas?abrir={entity.id}",
+        "subject": f"/estudos?materia={entity.id}",
     }.get(entity.type, "/")
 
 

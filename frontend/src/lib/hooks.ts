@@ -40,6 +40,10 @@ import type {
   Review,
   ReviewPeriod,
   ReviewSummary,
+  StudySummary,
+  StudyTimer,
+  Subject,
+  SubjectDetail,
   Task,
   TodayPanel,
   RelatedItem,
@@ -99,6 +103,10 @@ export const keys = {
   habits: (params?: object) => ["habits", params ?? {}] as const,
   reconnect: ["reconnect"] as const,
   chatSuggestions: (personId?: string) => ["chat-suggestions", personId ?? ""] as const,
+  subjects: (params?: object) => ["subjects", params ?? {}] as const,
+  subject: (id: string) => ["subject", id] as const,
+  studySummary: ["study-summary"] as const,
+  studyTimer: ["study-timer"] as const,
 };
 
 export function useAuthStatus() {
@@ -389,6 +397,23 @@ export function useHabits(params: { active?: boolean } = { active: true }) {
   return useQuery({ queryKey: keys.habits(params), queryFn: () => api.get<Habit[]>(`/habits${qs(params)}`) });
 }
 
+export function useSubjects(params: { archived?: boolean } = {}) {
+  return useQuery({ queryKey: keys.subjects(params), queryFn: () => api.get<Subject[]>(`/subjects${qs(params)}`) });
+}
+
+export function useSubject(id: string | null | undefined) {
+  return useQuery({ queryKey: keys.subject(id ?? ""), queryFn: () => api.get<SubjectDetail>(`/subjects/${id}`), enabled: Boolean(id) });
+}
+
+export function useStudySummary() {
+  return useQuery({ queryKey: keys.studySummary, queryFn: () => api.get<StudySummary>("/study/summary"), refetchOnWindowFocus: true });
+}
+
+/** Timer de estudo: vive no servidor; confere de tempos em tempos (outro dispositivo pode ter parado). */
+export function useStudyTimer() {
+  return useQuery({ queryKey: keys.studyTimer, queryFn: () => api.get<StudyTimer>("/study/timer"), refetchInterval: 60_000, refetchOnWindowFocus: true });
+}
+
 export function useReconnect() {
   return useQuery({ queryKey: keys.reconnect, queryFn: () => api.get<ReconnectItem[]>("/people-reconnect") });
 }
@@ -433,7 +458,7 @@ export function useToday() {
 export function useInvalidateData() {
   const client = useQueryClient();
   return () => {
-    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self", "inbox", "inbox-count", "projects", "project", "tasks", "goals", "goal", "habits", "reconnect", "decisions", "decision", "reviews", "review", "review-preview", "today", "chat-suggestions"];
+    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self", "inbox", "inbox-count", "projects", "project", "tasks", "goals", "goal", "habits", "reconnect", "decisions", "decision", "reviews", "review", "review-preview", "today", "chat-suggestions", "subjects", "subject", "study-summary", "study-timer"];
     return Promise.all(roots.map((root) => client.invalidateQueries({ queryKey: [root] })));
   };
 }

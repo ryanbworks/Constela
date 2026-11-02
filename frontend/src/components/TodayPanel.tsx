@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { api } from "../lib/api";
 import { NOTE_KIND_LABELS, daysUntilLabel, formatDay, formatPeriod, plural, todayISO } from "../lib/format";
-import { useInboxCount, useInvalidateData } from "../lib/hooks";
-import type { Habit, Task, TodayPanel as TodayData } from "../lib/types";
+import { useInboxCount, useInvalidateData, useStudySummary } from "../lib/hooks";
+import type { Habit, StudySummary, Task, TodayPanel as TodayData } from "../lib/types";
 import { Panel } from "./ui";
 
 /**
@@ -17,6 +17,7 @@ import { Panel } from "./ui";
 export function TodayPanel({ data, conflicts, pending, className }: { data: TodayData; conflicts: number; pending: number; className?: string }) {
   const { data: inbox } = useInboxCount();
   const openInbox = inbox?.open ?? 0;
+  const { data: study } = useStudySummary();
   const habits = data.habits.filter((h) => (h.cadence === "daily" ? !h.done_today : h.period_done < h.period_target));
   const doneHabits = data.habits.length - habits.length;
   const review = conflicts + pending;
@@ -33,6 +34,7 @@ export function TodayPanel({ data, conflicts, pending, className }: { data: Toda
     )),
     ...data.tasks_due.map((t) => <TaskEntry key={`t-${t.id}`} task={t} />),
     ...habits.map((h) => <HabitEntry key={`h-${h.id}`} habit={h} />),
+    studyEntry(study),
     ...data.decisions_due.map((d) => (
       <Entry key={`d-${d.id}`} label="Decisão" href={`/decisoes?abrir=${d.id}`}>
         <span className="truncate">{d.title}</span>
@@ -128,6 +130,27 @@ function Entry({ label, href, trailing, accent, control, children }: {
         )}
       </div>
     </li>
+  );
+}
+
+/** Estudo do dia: o timer rodando, ou a matéria mais atrasada na meta da semana. */
+function studyEntry(study: StudySummary | undefined): ReactNode {
+  if (!study) return null;
+  if (study.active) {
+    return (
+      <Entry key="study" label="Estudo" href="/estudos" trailing="agora" accent>
+        <span className="truncate">Estudando {study.active.subject.name}</span>
+        <Meta>timer rodando</Meta>
+      </Entry>
+    );
+  }
+  const behind = study.subjects.filter((s) => s.remaining_minutes > 0).sort((a, b) => b.remaining_minutes - a.remaining_minutes)[0];
+  if (!behind) return null;
+  return (
+    <Entry key="study" label="Estudo" href="/estudos">
+      <span className="truncate">{behind.name}: faltam {behind.remaining_minutes} min na semana</span>
+      <Meta>{behind.week_minutes} de {behind.weekly_target_minutes} min</Meta>
+    </Entry>
   );
 }
 

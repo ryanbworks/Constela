@@ -21,7 +21,8 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal, utcnow
-from app.models import Decision, Goal, Habit, HabitCheck, JournalEntry, Memory, MemoryEntity, Note, Person, Review, Task
+from app.models import Decision, Goal, Habit, HabitCheck, JournalEntry, Memory, MemoryEntity, Note, Person, Review, Subject, Task
+from app.services.study import minutes_between, study_days
 from app.services.ai_context import FACT_RENDERERS, _Builder, sanitize
 from app.services.ai_settings import AISettings, get_ai_settings
 from app.services.links import clear_links, sync_links
@@ -173,6 +174,17 @@ def compute_stats(db: Session, start: date, end: date, today: date | None = None
     def count(model, column) -> int:
         return db.scalar(select(func.count()).select_from(model).where(column >= begin, column < finish)) or 0
 
+    study_totals = minutes_between(db, start, last) if days else {}
+    subject_names = dict(db.execute(select(Subject.id, Subject.name).where(Subject.id.in_(list(study_totals)))).all()) if study_totals else {}
+    study = {
+        "total_minutes": sum(m for m, _ in study_totals.values()),
+        "days": len(study_days(db, start, last)) if days else 0,
+        "subjects": sorted(
+            ({"id": sid, "name": subject_names.get(sid, "?"), "minutes": m, "sessions": n} for sid, (m, n) in study_totals.items()),
+            key=lambda item: -item["minutes"],
+        ),
+    }
+
     stats = {
         "days": days,
         "journal_entries": len(entries),
@@ -189,10 +201,12 @@ def compute_stats(db: Session, start: date, end: date, today: date | None = None
         "goals_achieved": [g.name for g in db.scalars(select(Goal).where(Goal.achieved_at >= begin, Goal.achieved_at < finish))],
         "people_contacted": [{"id": p.id, "name": p.name} for p in people[:12]],
         "people_contacted_count": len(people),
+        "study": study,
     }
     stats["has_activity"] = bool(
         stats["journal_entries"] or total_done or stats["notes_created"] or stats["memories_created"]
         or stats["tasks_done"] or stats["decisions_made"] or stats["decisions_reviewed"] or contacted
+        or study["total_minutes"]
     )
     return stats
 
@@ -238,6 +252,10 @@ def _stats_lines(stats: dict, start: date, end: date) -> list[tuple[str, str]]:
     if stats["goals_achieved"]:
         activity += f"; metas alcançadas: {', '.join(stats['goals_achieved'])}"
     lines.append(("stats:activity", activity))
+    study = stats.get("study") or {}
+    if study.get("total_minutes"):
+        parts = ", ".join(f"{s['name']} {s['minutes']} min" for s in study["subjects"][:6])
+        lines.append(("stats:study", f"Estudo no período: {study['total_minutes']} min em {study['days']} dia(s) ({parts})"))
     return lines
 
 
