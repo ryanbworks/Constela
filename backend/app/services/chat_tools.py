@@ -100,6 +100,25 @@ _REMINDER = re.compile(
 )
 
 
+# Pedido explícito de diário ("…, escreve no diário"; "anota no meu diário: …"). Não depende
+# do modelo: é um pedido claro do usuário. Comparado ao texto normalizado (sem acentos).
+JOURNAL_REQUEST = re.compile(
+    r"\b(?:escrev\w*|anot\w*|coloc\w*|registr\w*|salv\w*|bot\w*|guard\w*)\b(?:\s+(?:isso|isto|ai|aqui))?"
+    r"\s+(?:no|pro|para o|em|no meu|pro meu|para o meu|em meu)\s+diario\b"
+)
+_JOURNAL_COMMAND = re.compile(
+    r"[\s,.;:–-]*\b(?:escrev|anot|coloc|registr|salv|bot|guard)\w*(?:\s+(?:isso|isto|ai|aí|aqui))?"
+    r"\s+(?:no|pro|para o|em|no meu|pro meu|para o meu|em meu)\s+di[aá]rio\b[\s,.;:–-]*",
+    re.IGNORECASE,
+)
+
+
+def journal_text(text: str) -> str:
+    """O relato sem o pedido ("Hoje foi cansativo, escreve no diário" -> "Hoje foi cansativo")."""
+    cleaned = _JOURNAL_COMMAND.sub(" ", text).strip(" ,.;:-–")
+    return cleaned[:1].upper() + cleaned[1:] if cleaned else text.strip()
+
+
 def _content(text: str) -> str:
     stripped = _COMMAND.sub("", text, count=1).strip()
     stripped = _REMINDER.sub("", stripped, count=1).strip()
@@ -177,6 +196,7 @@ def run_tool(db: Session, data: dict, text: str, today: date | None = None) -> T
                           suggestions=["O que tenho para fazer hoje?", "Quais tarefas estão atrasadas?"])
     if kind == "journal":
         entry = get_entry(db, today)
+        content = journal_text(content)
         body = content if not entry or not entry.content.strip() else f"{entry.content.rstrip()}\n\n{content}"
         mood = data.get("mood") if isinstance(data.get("mood"), int) and 1 <= data["mood"] <= 5 else None
         upsert_entry(db, today, {"content": body, **({"mood": mood} if mood else {})})

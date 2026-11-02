@@ -49,6 +49,24 @@ def is_small_talk(text: str) -> bool:
     return all(_word(t) in SMALL_TALK_WORDS or _LAUGH.match(t) for t in tokens)
 
 
+# Referência a alguém da conversa ("ela também…"): a mensagem é sobre uma pessoa.
+REFERS_BACK = re.compile(
+    r"\b(ela|ele|elas|eles|dela|dele|delas|deles|nela|nele|pra ela|pra ele|os dois|as duas|ambos|ambas|tambem|mesma|mesmo)\b"
+)
+
+
+def is_remark(text: str, mentions_someone: bool) -> bool:
+    """Comentário solto, depois que a IA disse que não há nada a registrar.
+
+    "Está incrível o projeto", "hoje choveu", "gostei da resposta": não é pergunta, não
+    cita ninguém cadastrado, não se refere a alguém e não pede nada. Vai para a conversa,
+    sem consultar os registros (consultar faria a IA tentar responder sobre alguém).
+    """
+    norm = normalize(text)
+    return (bool(norm) and not mentions_someone and not is_plain_question(text)
+            and not ACTION_VERBS.search(norm) and not REFERS_BACK.search(norm))
+
+
 def is_plain_question(text: str) -> bool:
     """Pergunta ou pedido de consulta, sem pedido de registro."""
     norm = normalize(text)

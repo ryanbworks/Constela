@@ -13,7 +13,7 @@ from app.models import Extraction, Person
 from app.schemas.ai import Proposal
 from app.services.ai_context import sanitize
 from app.services.ai_settings import AISettings
-from app.services.chat_tools import ACT_PROMPT, ACT_SCHEMA, TOOL_KINDS, run_tool, tool_context
+from app.services.chat_tools import ACT_PROMPT, ACT_SCHEMA, JOURNAL_REQUEST, TOOL_KINDS, run_tool, tool_context
 from app.services.extraction import EXTRACTION_PROMPT, EXTRACTION_SCHEMA, _grounded, apply_proposal, build_proposal
 from app.services.ollama import AIError, OllamaClient, get_client
 from app.services.recording import should_save_memory
@@ -197,6 +197,20 @@ async def run_chat_action(
         # O modelo às vezes marca "record" mas descreve uma ação sem nenhuma pessoa
         # ("minha meta é correr 10 km"): vale a ação.
         intent = "act"
+    if intent in ("read", "record") and not (isinstance(extracted, dict) and extracted.get("people")) \
+            and JOURNAL_REQUEST.search(normalize(text)):
+        # "…, escreve no diário" é um pedido explícito: não depende do palpite do modelo.
+        intent, act = "act", {"kind": "journal"}
+    waiting = pending if pending is not None and pending.result.get("chat_needs_detail") else None
+    uses_pending = bool(waiting and data.get("use_pending") is True)
+    if waiting is not None and not uses_pending:
+        # A pergunta pendente ("de quem você está falando?") vale só para a mensagem
+        # seguinte. Outro assunto a descarta, em vez de prender a conversa nela.
+        repeated = intent == "clarify" and normalize(str(data.get("question") or "")) == normalize(waiting.result.get("chat_question") or "")
+        db.delete(waiting)
+        pending = None
+        if repeated:
+            intent = "read"  # nunca repete a mesma pergunta
     if intent == "read":
         return None
     if intent == "unsupported":
@@ -208,7 +222,6 @@ async def run_chat_action(
         result = run_tool(db, act, text)
         return ChatAction(result.answer, changed=result.changed, area=result.area or "people", suggestions=result.suggestions)
     source_text = text
-    uses_pending = bool(pending and pending.result.get("chat_needs_detail") and data.get("use_pending") is True)
     if uses_pending:
         source_text = pending.input_text + "\nEsclarecimento: " + text
     if intent == "clarify":

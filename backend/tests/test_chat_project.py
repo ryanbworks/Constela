@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import httpx
 import pytest
 
-from app.services.chat_intents import is_plain_question, is_small_talk
+from app.services.chat_intents import is_plain_question, is_remark, is_small_talk
 from tests.conftest import make_person
 from tests.test_chat_actions import send
 
@@ -35,6 +35,19 @@ def test_content_is_not_small_talk(text):
 ])
 def test_plain_questions(text, expected):
     assert is_plain_question(text) is expected
+
+
+@pytest.mark.parametrize("text,mentions,expected", [
+    ("Está incrível o projeto", False, True),
+    ("Gostei muito de como você respondeu", False, True),
+    ("Hoje choveu bastante", False, True),
+    ("Larissa está incrível no trabalho novo", True, False),  # cita alguém: consulta
+    ("Ela também gosta de gatos", False, False),  # refere-se a alguém
+    ("O que eu sei sobre a Larissa?", True, False),  # pergunta
+    ("Me lembra de algo que eu anotei", False, False),  # pedido
+])
+def test_remark_detection(text, mentions, expected):
+    assert is_remark(text, mentions) is expected
 
 
 def test_hello_skips_classifier_and_database_lookup(auth_client, fake_ollama):
@@ -117,6 +130,18 @@ def test_chat_writes_journal_and_appends(auth_client, fake_ollama):
     entry = auth_client.get(f"/api/journal/{date.today().isoformat()}").json()
     assert "dia produtivo" in entry["content"] and "jantei fora" in entry["content"]
     assert entry["mood"] == 4
+
+
+@pytest.mark.parametrize("model_output", [
+    {"intent": "record", "extraction": {"people": [], "relationships": []}},  # observado no qwen3.5:9b
+    {"intent": "read"},
+])
+def test_explicit_journal_request_does_not_depend_on_the_model(auth_client, fake_ollama, model_output):
+    fake_ollama.queue_json(model_output)
+    _, answer, _ = send(auth_client, "Hoje foi um dia cansativo mas feliz, escreve no diário")
+    assert answer == "Escrevi no diário de hoje."
+    entry = auth_client.get(f"/api/journal/{date.today().isoformat()}").json()
+    assert entry["content"] == "Hoje foi um dia cansativo mas feliz"
 
 
 def test_chat_records_decision_with_review_date(auth_client, fake_ollama):
@@ -235,3 +260,39 @@ def test_previous_people_only_focus_actions_when_message_refers_back(auth_client
     fake_ollama.queue_json({"intent": "read"})
     send(auth_client, "Ela também gosta de gatos", conv)
     assert "Larissa" in fake_ollama.requests[-2]["messages"][-1]["content"].split("</foco>")[0]
+
+
+# ------------------------------------------------- conversa e pergunta pendente
+def test_compliment_is_answered_as_conversation(auth_client, fake_ollama):
+    make_person(auth_client, "Larissa", attributes=[{"kind": "like", "value": "animes"}])
+    fake_ollama.queue_json({"intent": "read"})
+    events, answer, _ = send(auth_client, "Está incrível o projeto")
+    assert answer == "Resposta simulada."
+    reply = fake_ollama.requests[-1]
+    assert "format" not in reply and reply["options"]["num_predict"] == 160
+    assert "animes" not in str(reply["messages"])  # não consultou os registros
+    assert events[-1][1]["meta"]["path"] == "chat"
+    assert auth_client.get("/api/ai/extractions").json() == []
+
+
+def test_pending_question_only_holds_for_the_next_message(auth_client, fake_ollama):
+    fake_ollama.queue_json({"intent": "clarify", "question": "De quem você está falando?"})
+    _, _, conv = send(auth_client, "Ela gosta de café")
+    assert len(auth_client.get("/api/ai/extractions").json()) == 1
+    fake_ollama.queue_json({"intent": "read"})
+    _, answer, _ = send(auth_client, "Está incrível o projeto", conv)
+    assert answer == "Resposta simulada."
+    assert auth_client.get("/api/ai/extractions").json() == []  # a pergunta antiga caiu
+    fake_ollama.queue_json({"intent": "read"})
+    send(auth_client, "Hoje choveu bastante", conv)
+    classifier = [r for r in fake_ollama.requests if "format" in r][-1]
+    assert "<pendente>" not in classifier["messages"][-1]["content"]
+
+
+def test_same_clarifying_question_is_never_repeated(auth_client, fake_ollama):
+    fake_ollama.queue_json({"intent": "clarify", "question": "De quem você está falando?"})
+    _, _, conv = send(auth_client, "conexão pls")
+    fake_ollama.queue_json({"intent": "clarify", "question": "De quem você está falando?"})
+    _, answer, _ = send(auth_client, "Gabriel, Wagner e Pedro", conv)
+    assert answer == "Resposta simulada."
+    assert auth_client.get("/api/ai/extractions").json() == []
