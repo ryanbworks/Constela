@@ -178,7 +178,7 @@ async def run_chat_action(
     messages = [
         {"role": "system", "content": ACTION_PROMPT},
         {"role": "user", "content": f"<foco>{sanitize(json.dumps(names, ensure_ascii=False))}</foco>\n"
-         f"{sanitize(tool_context(db))}\n"
+         f"{tool_context(db)}\n"
          f"Modo de registro: {save_mode}\n<anotacao>{sanitize(text)}</anotacao>{detail}"},
     ]
     raw = await (client or get_client(settings)).chat(messages, fmt=ACTION_SCHEMA)

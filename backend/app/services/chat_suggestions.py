@@ -63,6 +63,15 @@ def starter_suggestions(db: Session, person: Person | None = None, today: date |
     if due_tasks:
         out.append("O que tenho para fazer hoje?" if due_tasks == 1 else f"Tenho {due_tasks} tarefas para hoje ou atrasadas. Por onde começo?")
 
+    from app.services.study import card_counts, weekly_progress
+
+    cards_due = sum(due for _, due in card_counts(db, today).values())
+    if cards_due:
+        out.append("Quantos flashcards tenho para revisar hoje?")
+    behind = sorted((p for p in weekly_progress(db, today) if p.remaining), key=lambda p: -p.remaining)
+    if behind:
+        out.append(f"Começa o timer de {behind[0].subject.name.lower()}")
+
     decisions = reflection.decisions_due(db, today, limit=1)
     if decisions:
         out.append(f"Quero contar como foi a decisão \"{decisions[0].title}\"")

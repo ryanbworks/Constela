@@ -14,16 +14,19 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Decision, Goal, Habit, InboxItem, Project, Task
+from app.models import Decision, Goal, Habit, InboxItem, Project, Subject, Task
+from app.services import study
 from app.services import reflection
 from app.services.dates import resolve_date
+from app.services.ai_context import sanitize
 from app.services.extraction import _grounded
 from app.services.growth import refresh_goal, refresh_project, toggle_check
 from app.services.journal import get_entry, upsert_entry
 from app.services.notes import create_note
 from app.services.text import clip, contains_term, keywords, normalize
 
-TOOL_KINDS = ["note", "task", "journal", "habit_check", "decision", "inbox", "goal", "project"]
+STUDY_KINDS = ["study_log", "study_start", "study_stop", "flashcard", "study_plan"]
+TOOL_KINDS = ["note", "task", "journal", "habit_check", "decision", "inbox", "goal", "project", *STUDY_KINDS]
 
 ACT_SCHEMA = {
     "type": "object",
@@ -34,6 +37,7 @@ ACT_SCHEMA = {
         "date": {"type": "string"},
         "target": {"type": "string"},
         "mood": {"type": "integer", "minimum": 1, "maximum": 5},
+        "minutes": {"type": "integer", "minimum": 1, "maximum": 720},
     },
     "required": ["kind"],
 }
@@ -51,6 +55,12 @@ ACT_PROMPT = """- act: pedidos para organizar algo que NÃO é um fato sobre uma
   inbox: "guarda isso pra ver depois" -> text.
   goal: "minha meta é ...", "quero conseguir ..." -> title, text com o porquê, date com o prazo.
   project: "comecei/vou começar o projeto ..." -> title, text com a descrição.
+  study_log: o usuário conta que estudou ("estudei 45 min de inglês ontem") -> target com a
+    matéria (de preferência da lista <materias>), minutes, date se não for hoje.
+  study_start: "começa o timer de cálculo", "vou estudar inglês agora" -> target com a matéria.
+  study_stop: "parei de estudar", "para o timer".
+  flashcard: "cria um card: frente X, verso Y" -> title com a frente, text com o verso, target com a matéria.
+  study_plan: "monta minha semana de estudos", "como organizo meus estudos?" -> sem outros campos.
   Relatos sobre pessoas (gostos, encontros, conexões) continuam sendo record.
   "Me lembra de" + verbo (comprar, ligar, pagar) é um lembrete: act task, mesmo com
   alguém em <foco>. "Me lembra o que/quem..." ou "me lembra de algo que eu..." é consulta: read.
@@ -61,6 +71,8 @@ Exemplos:
 "Anota a ideia: app de receitas com IA" -> act, note, title "App de receitas com IA".
 "Treinei hoje" com <habitos>["Treinar"]</habitos> -> act, habit_check, target "Treinar".
 "Decidi trocar de emprego porque quero crescer" -> act, decision.
+"Estudei 40 min de inglês" -> act, study_log, target "inglês", minutes 40.
+"Começa o timer de cálculo" -> act, study_start, target "cálculo".
 """
 
 # Prefixos de comando que não fazem parte do conteúdo ("anota isso: ...").
@@ -89,7 +101,12 @@ def tool_context(db: Session) -> str:
     """Nomes de hábitos e projetos ativos, para a IA reconhecer "treinei" ou "no projeto X"."""
     habits = [h.name for h in db.scalars(select(Habit).where(Habit.active.is_(True)).order_by(Habit.name).limit(30))]
     projects = [p.name for p in db.scalars(select(Project).where(Project.status == "active").order_by(Project.name).limit(30))]
-    return f"<habitos>{habits}</habitos>\n<projetos>{projects}</projetos>"
+    subjects = [s.name for s in db.scalars(select(Subject).where(Subject.archived.is_(False)).order_by(Subject.name).limit(30))]
+    # Só os nomes passam pela proteção contra injeção; as tags continuam tags.
+    def clean(names: list[str]) -> str:
+        return sanitize(str(names))
+
+    return f"<habitos>{clean(habits)}</habitos>\n<projetos>{clean(projects)}</projetos>\n<materias>{clean(subjects)}</materias>"
 
 
 # Pedidos de lembrete: "me lembra de comprar ração" vira a tarefa "Comprar ração".
@@ -168,9 +185,123 @@ def _br(day: date) -> str:
     return day.strftime("%d/%m/%Y")
 
 
+# ------------------------------------------------------------------ estudos
+_DURATION = re.compile(
+    r"\b(?:(\d{1,2})\s*(?:h|hr|hrs|hora|horas)(?:\s*(?:e\s*)?(\d{1,2})\s*(?:min|m|minuto|minutos)?)?|(\d{1,3})\s*(?:min|m|minuto|minutos)\b)"
+)
+_HALF_HOUR = re.compile(r"\b(?:meia hora|meia-hora)\b")
+_HOUR_AND_HALF = re.compile(r"\b(?:uma hora e meia|1\s*h(?:ora)? e meia)\b")
+_ONE_HOUR = re.compile(r"\b(?:uma hora)\b")
+
+
+def parse_minutes(text: str) -> int | None:
+    """Duração escrita pelo usuário: "45 min", "1h30", "2 horas", "meia hora", "uma hora e meia"."""
+    norm = normalize(text)
+    if _HOUR_AND_HALF.search(norm):
+        return 90
+    if m := _DURATION.search(norm):
+        if m.group(3):
+            return int(m.group(3))
+        return int(m.group(1)) * 60 + int(m.group(2) or 0)
+    if _HALF_HOUR.search(norm):
+        return 30
+    if _ONE_HOUR.search(norm):
+        return 60
+    return None
+
+
+def _minutes_label(total: int) -> str:
+    if total < 60:
+        return f"{total} min"
+    h, m = divmod(total, 60)
+    return f"{h} h {m:02d}" if m else f"{h} h"
+
+
+def _subject(db: Session, data: dict, text: str, *, create: bool) -> tuple[Subject | None, str | None]:
+    """Matéria pelo nome que a IA indicou ou que aparece na mensagem. Com ``create``, uma
+    matéria nova é criada se o nome estiver escrito na própria mensagem."""
+    target = data.get("target") if isinstance(data.get("target"), str) else ""
+    found = study.find_subjects(db, target) if target.strip() else []
+    if not found:
+        found = [s for s in db.scalars(select(Subject).where(Subject.archived.is_(False))) if contains_term(normalize(text), s.name)]
+    if len(found) == 1:
+        return found[0], None
+    if len(found) > 1:
+        return None, "De qual matéria? " + ", ".join(s.name for s in found[:6]) + "."
+    if create and target.strip() and contains_term(normalize(text), target):
+        subject = Subject(name=_title(target.strip())[:200], source="chat")
+        db.add(subject)
+        db.flush()
+        subject.search_text = normalize(subject.name)
+        return subject, None
+    names = [s.name for s in db.scalars(select(Subject).where(Subject.archived.is_(False)).limit(6))]
+    if names:
+        return None, "Qual matéria? " + ", ".join(names) + "."
+    return None, "Você ainda não tem matérias. Diga qual é, por exemplo: \"estudei 30 min de inglês\"."
+
+
+def _study_tool(db: Session, kind: str, data: dict, text: str, today: date) -> ToolResult:
+    if kind == "study_stop":
+        try:
+            session = study.stop_timer(db)
+        except study.StudyError:
+            return ToolResult("Nenhum timer está rodando.", changed=False, area="study")
+        if session is None:
+            return ToolResult("Parei o timer. Como foi menos de 1 minuto, não registrei uma sessão.", area="study")
+        return ToolResult(f"Parei o timer: **{_minutes_label(session.minutes)}** de {db.get(Subject, session.subject_id).name}.",
+                          area="study", suggestions=["Quanto estudei nesta semana?", "Monta minha semana de estudos"])
+    if kind == "study_plan":
+        progress = [p for p in study.weekly_progress(db, today) if p.remaining]
+        if not progress:
+            return ToolResult("Nenhuma matéria com meta pendente nesta semana. Defina uma meta semanal em Estudos e eu divido o tempo pelos dias.",
+                              changed=False, area="study")
+        days_left = 7 - today.weekday()
+        lines = [f"- {p.subject.name}: faltam {_minutes_label(p.remaining)} (cerca de {_minutes_label(max(5, round(p.remaining / days_left / 5) * 5))} por dia)"
+                 for p in sorted(progress, key=lambda p: -p.remaining)]
+        return ToolResult(f"Para fechar a semana ({days_left} dia(s) restantes):\n\n" + "\n".join(lines),
+                          changed=False, area="study", suggestions=[f"Começa o timer de {progress[0].subject.name.lower()}", "Quanto estudei nesta semana?"])
+
+    subject, question = _subject(db, data, text, create=kind in ("study_log", "study_start"))
+    if subject is None:
+        return ToolResult(question or "Qual matéria?", changed=False, area="study")
+    if kind == "study_start":
+        session, previous = study.start_timer(db, subject)
+        extra = f" Encerrei o de {db.get(Subject, previous.subject_id).name} com {_minutes_label(previous.minutes)}." if previous else ""
+        return ToolResult(f"Timer de **{subject.name}** rodando.{extra} Me avisa quando parar.", area="study",
+                          suggestions=["Parei de estudar"])
+    if kind == "study_log":
+        minutes = parse_minutes(text) or (data.get("minutes") if isinstance(data.get("minutes"), int) else None)
+        if not minutes:
+            return ToolResult(f"Quanto tempo você estudou de {subject.name}?", changed=False, area="study")
+        day = _when(data.get("date"), today) or today
+        try:
+            study.log_session(db, subject, minutes, day, source="chat", notes=clip(text, 300))
+        except study.StudyError as exc:
+            return ToolResult(str(exc), changed=False, area="study")
+        progress = next((p for p in study.weekly_progress(db, today) if p.subject.id == subject.id), None)
+        when = "" if day == today else f" em {_br(day)}"
+        tail = ""
+        if progress and progress.target:
+            tail = " Meta da semana cumprida!" if not progress.remaining else f" Faltam {_minutes_label(progress.remaining)} na semana."
+        return ToolResult(f"Registrei **{_minutes_label(minutes)}** de {subject.name}{when}.{tail}", area="study",
+                          suggestions=["Quanto estudei nesta semana?", f"Cria um card de {subject.name.lower()}"])
+    # flashcard
+    front = data.get("title") if isinstance(data.get("title"), str) else ""
+    back = data.get("text") if isinstance(data.get("text"), str) else ""
+    norm = normalize(text)
+    if not front.strip() or not back.strip() or not (_grounded(front, norm) and _grounded(back, norm)):
+        return ToolResult("Me diga a frente e o verso, por exemplo: \"cria um card de inglês: frente to borrow, verso pegar emprestado\".",
+                          changed=False, area="study")
+    db.add(study.new_card(subject, clip(front.strip(), 2000), clip(back.strip(), 2000), today=today, source_type="chat"))
+    return ToolResult(f"Criei o card em {subject.name}: **{clip(front.strip(), 80)}**. Ele já entra na revisão de hoje.", area="study",
+                      suggestions=["Quantos cards tenho para revisar?"])
+
+
 def run_tool(db: Session, data: dict, text: str, today: date | None = None) -> ToolResult:
     today = today or date.today()
     kind = data.get("kind")
+    if kind in STUDY_KINDS:
+        return _study_tool(db, kind, data, text, today)
     content = _content(text)
     if kind == "note":
         title = _pick(data.get("title"), text, _title(content.split("\n", 1)[0]), 120)

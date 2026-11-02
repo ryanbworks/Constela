@@ -13,7 +13,7 @@ from app.services.ai_context import _Builder, register_context_provider, registe
 from app.services.journal import register_prompt_context
 from app.services.links import SourceInfo, register_backlink_source
 from app.services.semantic import Described, register_source
-from app.services.study import study_streak, weekly_progress
+from app.services.study import card_counts, study_streak, weekly_progress
 from app.services.text import clip, contains_term, normalize
 
 
@@ -64,7 +64,7 @@ def render_subject(builder: _Builder, db: Session, subject_id: str) -> None:
             return
 
 
-STUDY_HINTS = ("estud", "materia", "prova", "revis", "flashcard", "foco", "timer", "pomodoro")
+STUDY_HINTS = ("estud", "materia", "prova", "revis", "card", "foco", "timer", "pomodoro")
 
 
 def study_provider(builder: _Builder, db: Session, question: str, _words: list[str]) -> None:
@@ -78,6 +78,11 @@ def study_provider(builder: _Builder, db: Session, question: str, _words: list[s
     if not named:
         total = sum(p.minutes for p in progress)
         builder.add("study:week", f"Estudo nesta semana: {total} min no total; sequência de {study_streak(db)} dia(s) seguidos com estudo")
+    counts = card_counts(db)
+    due = {p.subject.name: counts.get(p.subject.id, (0, 0))[1] for p in (named or progress)}
+    if any(due.values()):
+        parts = ", ".join(f"{name} {n}" for name, n in due.items() if n)
+        builder.add("study:cards", f"Flashcards para revisar hoje: {sum(due.values())} ({parts})")
 
 
 def prompt_study(db: Session) -> list[str]:
