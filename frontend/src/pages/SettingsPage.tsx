@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Download, HardDriveDownload, Monitor, Moon, RefreshCw, Smartphone, Sun, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { GoogleCalendarSettings } from "../components/GoogleCalendarSettings";
 import { ConfirmDialog, useToast } from "../components/overlays";
 import { Button, Checkbox, ErrorState, Field, Input, PageHeader, Panel, Select, Spinner } from "../components/ui";
 import { api } from "../lib/api";
@@ -29,6 +30,13 @@ export function SettingsPage() {
       <Appearance />
       <AISection />
       <SemanticSection />
+      <Section
+        id="s-google"
+        title="Google Agenda"
+        description="Opcional. Os blocos de estudo que você planejar viram eventos, e seus compromissos aparecem no Painel e ficam fora do plano."
+      >
+        <GoogleCalendarSettings />
+      </Section>
       <InstallSection />
       <SecuritySection />
       <DataSection />

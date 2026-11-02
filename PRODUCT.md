@@ -28,7 +28,7 @@ Used equally in two modes: quick capture and lookup on the phone (right after a 
 - Profile details do not require a memory: AI capture defaults to profile updates, and memory creation is opt-in. Optional automatic mode checks the owner's text instead of trusting model event flags. Likes, personality, care and uncertain observations remain distinct; confirmations list actual additions.
 - Every core action must work on the phone (no desktop-only features); test widths 360, 390, 768, 1024, 1440 px.
 - PWA install + static caching; no offline data editing in the MVP.
-- No data leaves the server without explicit authorization (no external fonts/CDNs/analytics).
+- No data leaves the server without explicit authorization (no external fonts/CDNs/analytics). The one opt-in exception is Google Calendar: after the owner creates credentials and authorizes, study blocks (subject name and time) are written to a dedicated "Mental · Estudos" calendar and appointments are read (read-only) to plan around them.
 - UI language: Brazilian Portuguese.
 
 ## Brand Commitments

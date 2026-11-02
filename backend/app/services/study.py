@@ -14,7 +14,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.database import utcnow
-from app.models import CardReview, Flashcard, StudySession, Subject
+from app.models import CardReview, Flashcard, StudyBlock, StudySession, Subject
 from app.services.growth import week_start
 from app.services.srs import CardState, schedule
 from app.services.text import normalize
@@ -95,6 +95,7 @@ def stop_timer(db: Session, now: datetime | None = None, focus: int | None = Non
     if notes:
         session.notes = notes
     db.flush()
+    link_block(db, session)
     return session
 
 
@@ -121,6 +122,7 @@ def log_session(db: Session, subject: Subject, minutes: int, day: date | None = 
                            source=source, notes=notes, focus=focus)
     db.add(session)
     db.flush()
+    link_block(db, session)
     return session
 
 
@@ -251,3 +253,21 @@ def review_stats(db: Session, start: date, end: date) -> dict:
     grades = list(db.scalars(select(CardReview.grade).where(CardReview.reviewed_at >= begin, CardReview.reviewed_at < finish)))
     right = sum(1 for g in grades if g in ("good", "easy"))
     return {"reviews": len(grades), "retention": round(right / len(grades), 2) if grades else None}
+
+
+# ------------------------------------------------------------------ blocos
+def link_block(db: Session, session: StudySession) -> StudyBlock | None:
+    """Sessão que começou num bloco planejado da mesma matéria (até 30 min antes) conclui o bloco."""
+    block = db.scalar(
+        select(StudyBlock).where(
+            StudyBlock.subject_id == session.subject_id,
+            StudyBlock.status == "planned",
+            StudyBlock.starts_at <= session.started_at + timedelta(minutes=30),
+            StudyBlock.ends_at >= session.started_at,
+        ).order_by(StudyBlock.starts_at)
+    )
+    if block is not None:
+        block.status = "done"
+        block.session_id = session.id
+        db.flush()
+    return block

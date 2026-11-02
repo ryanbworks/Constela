@@ -193,3 +193,84 @@ class CardBatchIn(Schema):
     source_type: Literal["note", "text"] = "text"
     source_id: str | None = Field(None, max_length=32)
     cards: Annotated[list[GeneratedCard], Field(min_length=1, max_length=50)]
+
+
+# ------------------------------------------------------------- blocos e plano
+class BlockOut(Schema):
+    id: str
+    subject: EntityRefOut
+    starts_at: datetime
+    ends_at: datetime
+    minutes: int
+    status: Literal["planned", "done", "skipped"]
+    on_google: bool
+
+
+class BlockIn(Schema):
+    subject_id: str = Field(max_length=32)
+    starts_at: datetime
+    ends_at: datetime
+
+
+class BlockBatchIn(Schema):
+    blocks: Annotated[list[BlockIn], Field(min_length=1, max_length=60)]
+
+
+class BlockUpdate(Schema):
+    status: Literal["planned", "done", "skipped"] | None = None
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+
+
+class PlannedBlock(Schema):
+    subject_id: str
+    subject: str
+    starts_at: datetime
+    ends_at: datetime
+    minutes: int
+
+
+class PlanOut(Schema):
+    blocks: list[PlannedBlock]
+    # Se os compromissos do Google foram considerados (e quando foram lidos).
+    calendar_considered: bool
+    calendar_fetched_at: datetime | None
+    windows: dict[str, list[list[str]]]
+    summary: str
+
+
+HHMM = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+
+
+class PlanSettings(Schema):
+    windows: dict[Literal["0", "1", "2", "3", "4", "5", "6"], Annotated[list[tuple[HHMM, HHMM]], Field(max_length=4)]]
+
+
+# ------------------------------------------------------------------- Google
+class GoogleStatus(Schema):
+    configured: bool
+    connected: bool
+    account: str | None
+    calendar_id: str | None
+    last_sync_at: datetime | None
+    last_error: str | None
+    client_id: str | None
+    redirect_uri: str
+
+
+class GoogleCredentials(Schema):
+    client_id: Annotated[str, Field(min_length=10, max_length=300)]
+    client_secret: Annotated[str, Field(min_length=6, max_length=300)]
+
+
+class CalendarEvent(Schema):
+    id: str | None
+    summary: str
+    start: datetime
+    end: datetime
+    all_day: bool
+
+
+class CalendarEvents(Schema):
+    fetched_at: datetime | None
+    events: list[CalendarEvent]

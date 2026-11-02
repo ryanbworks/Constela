@@ -10,10 +10,16 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db, utcnow
 from app.deps import require_auth
-from app.models import Flashcard, Goal, Note, StudySession, Subject
+from app.models import Flashcard, Goal, Note, StudyBlock, StudySession, Subject
 from app.schemas.brain import BacklinkOut, EntityRefOut
 from app.schemas.common import OkResponse
 from app.schemas.study import (
+    BlockBatchIn,
+    BlockOut,
+    BlockUpdate,
+    PlannedBlock,
+    PlanOut,
+    PlanSettings,
     CardBatchIn,
     CardCheckIn,
     CardCheckOut,
@@ -35,7 +41,7 @@ from app.schemas.study import (
     TimerStart,
     TimerStop,
 )
-from app.services import study
+from app.services import google_calendar, study, study_plan
 from app.services.ai_settings import get_ai_settings
 from app.services.flashcard_generation import check_answer, generate_cards
 from app.services.ollama import AIError
@@ -378,3 +384,107 @@ async def generate(body: CardGenerateIn, db: Session = Depends(get_db)) -> CardG
     except AIError as exc:
         raise _ai_error(exc) from exc
     return CardGenerateOut(cards=result.cards, dropped=result.dropped, ai=result.ai)
+
+
+# ------------------------------------------------------------- blocos e plano
+def block_out(db: Session, block: StudyBlock) -> BlockOut:
+    subject = db.get(Subject, block.subject_id)
+    return BlockOut(
+        id=block.id, subject=EntityRefOut(**entity_ref(subject)), starts_at=block.starts_at, ends_at=block.ends_at,
+        minutes=round((block.ends_at - block.starts_at).total_seconds() / 60), status=block.status,
+        on_google=bool(block.google_event_id),
+    )
+
+
+def _plan_summary(blocks: list) -> str:
+    if not blocks:
+        return "Nada a planejar: as metas da semana já estão cobertas (ou não há metas semanais)."
+    per: dict[str, list[int]] = {}
+    for b in blocks:
+        per.setdefault(b.subject, []).append(b.minutes)
+    total = sum(b.minutes for b in blocks)
+    parts = ", ".join(f"{name} {len(m)}× ({sum(m)} min)" for name, m in per.items())
+    return f"{len(blocks)} bloco(s), {total} min no total: {parts}."
+
+
+@router.get("/study/blocks", response_model=list[BlockOut])
+def list_blocks(day: date | None = None, db: Session = Depends(get_db)) -> list[BlockOut]:
+    """Blocos da semana (segunda a domingo) que contém ``day``."""
+    start = week_start(day or date.today())
+    begin, finish = study.utc_bounds(start, start + timedelta(days=6))
+    stmt = select(StudyBlock).where(StudyBlock.starts_at >= begin, StudyBlock.starts_at < finish).order_by(StudyBlock.starts_at)
+    return [block_out(db, b) for b in db.scalars(stmt)]
+
+
+@router.post("/study/plan/preview", response_model=PlanOut)
+def plan_preview(db: Session = Depends(get_db)) -> PlanOut:
+    """Proposta de blocos para o resto da semana. Nada é salvo."""
+    google = google_calendar.load(db)
+    events = google_calendar.cached_events(db) if google_calendar.is_connected(google) else {"fetched_at": None, "events": []}
+    busy = google_calendar.busy_intervals(db) if events["fetched_at"] else []
+    blocks = study_plan.plan_week(db, busy)
+    return PlanOut(
+        blocks=[PlannedBlock(subject_id=b.subject_id, subject=b.subject, starts_at=b.starts_at, ends_at=b.ends_at, minutes=b.minutes) for b in blocks],
+        calendar_considered=bool(events["fetched_at"]),
+        calendar_fetched_at=events["fetched_at"],
+        windows=study_plan.load_windows(db),
+        summary=_plan_summary(blocks),
+    )
+
+
+@router.get("/study/plan/settings", response_model=PlanSettings)
+def read_plan_settings(db: Session = Depends(get_db)) -> PlanSettings:
+    return PlanSettings(windows=study_plan.load_windows(db))
+
+
+@router.put("/study/plan/settings", response_model=PlanSettings)
+def update_plan_settings(body: PlanSettings, db: Session = Depends(get_db)) -> PlanSettings:
+    windows = {day: [[a, b] for a, b in spans if a < b] for day, spans in body.windows.items()}
+    study_plan.save_windows(db, windows)
+    db.commit()
+    return PlanSettings(windows=study_plan.load_windows(db))
+
+
+@router.post("/study/blocks", response_model=list[BlockOut], status_code=201)
+def create_blocks(body: BlockBatchIn, db: Session = Depends(get_db)) -> list[BlockOut]:
+    """Confirma a proposta (ou blocos avulsos). Com o Google conectado, viram eventos."""
+    blocks = []
+    for item in body.blocks:
+        _get(db, Subject, item.subject_id, "Matéria")
+        if item.ends_at <= item.starts_at or item.ends_at - item.starts_at > timedelta(hours=6):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Cada bloco precisa terminar depois de começar e durar até 6 horas.")
+        blocks.append(StudyBlock(subject_id=item.subject_id, starts_at=item.starts_at, ends_at=item.ends_at))
+    db.add_all(blocks)
+    db.commit()
+    google_calendar.request_sync()
+    return [block_out(db, b) for b in blocks]
+
+
+@router.patch("/study/blocks/{block_id}", response_model=BlockOut)
+def update_block(block_id: str, body: BlockUpdate, db: Session = Depends(get_db)) -> BlockOut:
+    block = _get(db, StudyBlock, block_id, "Bloco")
+    data = body.model_dump(exclude_unset=True)
+    starts, ends = data.get("starts_at") or block.starts_at, data.get("ends_at") or block.ends_at
+    if ends <= starts:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "O bloco precisa terminar depois de começar.")
+    block.starts_at, block.ends_at = starts, ends
+    if data.get("status"):
+        block.status = data["status"]
+        if block.status == "skipped" and block.google_event_id:
+            # Pulado: sai da agenda do Google, fica aqui no histórico.
+            google_calendar.queue_delete(db, block.google_event_id)
+            block.google_event_id = block.google_etag = None
+    db.commit()
+    google_calendar.request_sync()
+    return block_out(db, block)
+
+
+@router.delete("/study/blocks/{block_id}", response_model=OkResponse)
+def delete_block(block_id: str, db: Session = Depends(get_db)) -> OkResponse:
+    block = _get(db, StudyBlock, block_id, "Bloco")
+    if block.google_event_id:
+        google_calendar.queue_delete(db, block.google_event_id)
+    db.delete(block)
+    db.commit()
+    google_calendar.request_sync()
+    return OkResponse()

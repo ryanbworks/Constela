@@ -40,7 +40,10 @@ import type {
   Review,
   ReviewPeriod,
   ReviewSummary,
+  CalendarEvents,
   Flashcard,
+  GoogleStatus,
+  StudyBlock,
   StudySummary,
   StudyTimer,
   Subject,
@@ -109,6 +112,9 @@ export const keys = {
   studySummary: ["study-summary"] as const,
   studyTimer: ["study-timer"] as const,
   flashcards: (params?: object) => ["flashcards", params ?? {}] as const,
+  studyBlocks: (day?: string) => ["study-blocks", day ?? ""] as const,
+  googleStatus: ["google-status"] as const,
+  calendarEvents: ["calendar-events"] as const,
 };
 
 export function useAuthStatus() {
@@ -420,6 +426,18 @@ export function useFlashcards(params: { subject_id?: string; due?: boolean } = {
   return useQuery({ queryKey: keys.flashcards(params), queryFn: () => api.get<Flashcard[]>(`/flashcards${qs(params)}`), enabled });
 }
 
+export function useStudyBlocks(day?: string) {
+  return useQuery({ queryKey: keys.studyBlocks(day), queryFn: () => api.get<StudyBlock[]>(`/study/blocks${qs({ day })}`) });
+}
+
+export function useGoogleStatus() {
+  return useQuery({ queryKey: keys.googleStatus, queryFn: () => api.get<GoogleStatus>("/google/status") });
+}
+
+export function useCalendarEvents(enabled = true) {
+  return useQuery({ queryKey: keys.calendarEvents, queryFn: () => api.get<CalendarEvents>("/google/events"), enabled, staleTime: 60_000 });
+}
+
 export function useReconnect() {
   return useQuery({ queryKey: keys.reconnect, queryFn: () => api.get<ReconnectItem[]>("/people-reconnect") });
 }
@@ -464,7 +482,7 @@ export function useToday() {
 export function useInvalidateData() {
   const client = useQueryClient();
   return () => {
-    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self", "inbox", "inbox-count", "projects", "project", "tasks", "goals", "goal", "habits", "reconnect", "decisions", "decision", "reviews", "review", "review-preview", "today", "chat-suggestions", "subjects", "subject", "study-summary", "study-timer", "flashcards"];
+    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self", "inbox", "inbox-count", "projects", "project", "tasks", "goals", "goal", "habits", "reconnect", "decisions", "decision", "reviews", "review", "review-preview", "today", "chat-suggestions", "subjects", "subject", "study-summary", "study-timer", "flashcards", "study-blocks", "google-status", "calendar-events"];
     return Promise.all(roots.map((root) => client.invalidateQueries({ queryKey: [root] })));
   };
 }
