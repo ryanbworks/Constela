@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Date, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base, UTCDateTime, new_id, utcnow
@@ -52,3 +52,45 @@ class StudySession(Base):
     # Timer esquecido aberto e fechado pelo servidor: os minutos precisam ser conferidos.
     auto_closed: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+CARD_GRADES = ("again", "hard", "good", "easy")
+CARD_SOURCES = ("manual", "note", "text", "chat")
+
+
+class Flashcard(Base):
+    """Cartão de repetição espaçada (SM-2). ``due`` é um dia local."""
+
+    __tablename__ = "flashcards"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    subject_id: Mapped[str] = mapped_column(ForeignKey("subjects.id", ondelete="CASCADE"), index=True)
+    front: Mapped[str] = mapped_column(Text)
+    back: Mapped[str] = mapped_column(Text)
+    # De onde veio: manual | note | text | chat. Cards da IA guardam o trecho que os sustenta.
+    source_type: Mapped[str] = mapped_column(String(16), default="manual")
+    source_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    source_quote: Mapped[str] = mapped_column(Text, default="")
+    suspended: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    due: Mapped[date] = mapped_column(Date, index=True)
+    interval_days: Mapped[int] = mapped_column(Integer, default=0)
+    ease: Mapped[float] = mapped_column(Float, default=2.5)
+    reps: Mapped[int] = mapped_column(Integer, default=0)
+    lapses: Mapped[int] = mapped_column(Integer, default=0)
+    last_reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class CardReview(Base):
+    """Cada resposta a um card: alimenta a taxa de acerto da revisão semanal."""
+
+    __tablename__ = "card_reviews"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    card_id: Mapped[str] = mapped_column(ForeignKey("flashcards.id", ondelete="CASCADE"), index=True)
+    # again | hard | good | easy
+    grade: Mapped[str] = mapped_column(String(8))
+    interval_before: Mapped[int] = mapped_column(Integer, default=0)
+    interval_after: Mapped[int] = mapped_column(Integer, default=0)
+    reviewed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)

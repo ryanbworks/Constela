@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.database import SessionLocal, utcnow
 from app.models import Decision, Goal, Habit, HabitCheck, JournalEntry, Memory, MemoryEntity, Note, Person, Review, Subject, Task
-from app.services.study import minutes_between, study_days
+from app.services.study import minutes_between, review_stats, study_days
 from app.services.ai_context import FACT_RENDERERS, _Builder, sanitize
 from app.services.ai_settings import AISettings, get_ai_settings
 from app.services.links import clear_links, sync_links
@@ -183,6 +183,7 @@ def compute_stats(db: Session, start: date, end: date, today: date | None = None
             ({"id": sid, "name": subject_names.get(sid, "?"), "minutes": m, "sessions": n} for sid, (m, n) in study_totals.items()),
             key=lambda item: -item["minutes"],
         ),
+        "cards": review_stats(db, start, last) if days else {"reviews": 0, "retention": None},
     }
 
     stats = {
@@ -206,7 +207,7 @@ def compute_stats(db: Session, start: date, end: date, today: date | None = None
     stats["has_activity"] = bool(
         stats["journal_entries"] or total_done or stats["notes_created"] or stats["memories_created"]
         or stats["tasks_done"] or stats["decisions_made"] or stats["decisions_reviewed"] or contacted
-        or study["total_minutes"]
+        or study["total_minutes"] or study["cards"]["reviews"]
     )
     return stats
 
@@ -256,6 +257,9 @@ def _stats_lines(stats: dict, start: date, end: date) -> list[tuple[str, str]]:
     if study.get("total_minutes"):
         parts = ", ".join(f"{s['name']} {s['minutes']} min" for s in study["subjects"][:6])
         lines.append(("stats:study", f"Estudo no período: {study['total_minutes']} min em {study['days']} dia(s) ({parts})"))
+    cards = study.get("cards") or {}
+    if cards.get("reviews"):
+        lines.append(("stats:cards", f"Flashcards no período: {cards['reviews']} resposta(s), {round(cards['retention'] * 100)}% de acerto"))
     return lines
 
 

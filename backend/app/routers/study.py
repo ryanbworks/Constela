@@ -10,10 +10,19 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db, utcnow
 from app.deps import require_auth
-from app.models import Goal, StudySession, Subject
+from app.models import Flashcard, Goal, Note, StudySession, Subject
 from app.schemas.brain import BacklinkOut, EntityRefOut
 from app.schemas.common import OkResponse
 from app.schemas.study import (
+    CardBatchIn,
+    CardCheckIn,
+    CardCheckOut,
+    CardCreate,
+    CardGenerateIn,
+    CardGenerateOut,
+    CardOut,
+    CardReviewIn,
+    CardUpdate,
     SessionCreate,
     SessionOut,
     SessionUpdate,
@@ -27,6 +36,10 @@ from app.schemas.study import (
     TimerStop,
 )
 from app.services import study
+from app.services.ai_settings import get_ai_settings
+from app.services.flashcard_generation import check_answer, generate_cards
+from app.services.ollama import AIError
+from app.services.srs import preview
 from app.services.growth import delete_entity_with_links, week_start
 from app.services.links import backlinks, entity_ref, sync_links
 from app.services.text import normalize
@@ -60,10 +73,12 @@ def session_out(db: Session, session: StudySession) -> SessionOut:
     )
 
 
-def subject_out(db: Session, item: study.SubjectProgress) -> SubjectOut:
+def subject_out(db: Session, item: study.SubjectProgress, counts: dict[str, tuple[int, int]] | None = None) -> SubjectOut:
     s = item.subject
     goal = db.get(Goal, s.goal_id) if s.goal_id else None
+    total, due = (counts if counts is not None else study.card_counts(db)).get(s.id, (0, 0))
     return SubjectOut(
+        cards_total=total, cards_due=due,
         id=s.id, name=s.name, description=s.description, goal=EntityRefOut(**entity_ref(goal)) if goal else None,
         weekly_target_minutes=s.weekly_target_minutes, exam_date=s.exam_date, archived=s.archived,
         week_minutes=item.minutes, week_sessions=item.sessions, remaining_minutes=item.remaining,
@@ -78,7 +93,8 @@ def _progress_of(db: Session, subject: Subject) -> study.SubjectProgress:
 # ------------------------------------------------------------------ matérias
 @router.get("/subjects", response_model=list[SubjectOut])
 def list_subjects(archived: bool = False, db: Session = Depends(get_db)) -> list[SubjectOut]:
-    return [subject_out(db, p) for p in study.weekly_progress(db, include_archived=archived) if archived or not p.subject.archived]
+    counts = study.card_counts(db)
+    return [subject_out(db, p, counts) for p in study.weekly_progress(db, include_archived=archived) if archived or not p.subject.archived]
 
 
 @router.post("/subjects", response_model=SubjectOut, status_code=201)
@@ -231,13 +247,134 @@ def summary(day: date | None = None, db: Session = Depends(get_db)) -> StudySumm
         select(StudySession).where(StudySession.started_at >= begin, StudySession.started_at < finish).order_by(StudySession.started_at.desc())
     ).all()
     active = study.active_session(db, utcnow())
+    counts = study.card_counts(db)
     return StudySummary(
+        cards_due=db.scalar(select(func.count()).select_from(study.due_cards_stmt().subquery())) or 0,
         week_start=start, week_end=end,
         total_minutes=sum(m for m, _ in totals.values()),
         target_minutes=sum(p.target for p in progress),
         streak=study.study_streak(db),
         days_studied=sorted(study.study_days(db, start, end)),
-        subjects=[subject_out(db, p) for p in progress],
+        subjects=[subject_out(db, p, counts) for p in progress],
         today=[session_out(db, s) for s in today],
         active=session_out(db, active) if active else None,
     )
+
+
+# ---------------------------------------------------------------- flashcards
+def _ai_error(exc: AIError) -> HTTPException:
+    return HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)})
+
+
+def card_out(db: Session, card: Flashcard, today: date | None = None) -> CardOut:
+    subject = db.get(Subject, card.subject_id)
+    return CardOut(
+        id=card.id, subject=EntityRefOut(**entity_ref(subject)), front=card.front, back=card.back,
+        source_type=card.source_type, source_id=card.source_id, source_quote=card.source_quote,
+        suspended=card.suspended, due=card.due, interval_days=card.interval_days, reps=card.reps,
+        lapses=card.lapses, last_reviewed_at=card.last_reviewed_at, created_at=card.created_at,
+        next_intervals=preview(study.card_state(card), today or date.today()),
+    )
+
+
+@router.get("/flashcards", response_model=list[CardOut])
+def list_cards(
+    subject_id: str | None = None,
+    due: bool = False,
+    limit: int = Query(200, ge=1, le=1000),
+    db: Session = Depends(get_db),
+) -> list[CardOut]:
+    """Com ``due=true``, a fila de revisão de hoje (mais atrasados primeiro)."""
+    if due:
+        stmt = study.due_cards_stmt(subject_id=subject_id)
+    else:
+        stmt = select(Flashcard).order_by(Flashcard.created_at.desc())
+        if subject_id:
+            stmt = stmt.where(Flashcard.subject_id == subject_id)
+    return [card_out(db, c) for c in db.scalars(stmt.limit(limit))]
+
+
+@router.post("/flashcards", response_model=CardOut, status_code=201)
+def create_card(body: CardCreate, db: Session = Depends(get_db)) -> CardOut:
+    subject = _get(db, Subject, body.subject_id, "Matéria")
+    card = study.new_card(subject, body.front, body.back)
+    db.add(card)
+    db.commit()
+    return card_out(db, card)
+
+
+@router.post("/flashcards/batch", response_model=list[CardOut], status_code=201)
+def create_cards(body: CardBatchIn, db: Session = Depends(get_db)) -> list[CardOut]:
+    """Salva os cards revisados da prévia gerada pela IA."""
+    subject = _get(db, Subject, body.subject_id, "Matéria")
+    if body.source_type == "note":
+        _get(db, Note, body.source_id, "Nota")
+    cards = [
+        study.new_card(subject, c.front.strip()[:2000], c.back.strip()[:2000], source_type=body.source_type,
+                       source_id=body.source_id, source_quote=c.quote.strip()[:400])
+        for c in body.cards if c.front.strip() and c.back.strip()
+    ]
+    if not cards:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Nenhum card com frente e verso preenchidos.")
+    db.add_all(cards)
+    db.commit()
+    return [card_out(db, c) for c in cards]
+
+
+@router.patch("/flashcards/{card_id}", response_model=CardOut)
+def update_card(card_id: str, body: CardUpdate, db: Session = Depends(get_db)) -> CardOut:
+    card = _get(db, Flashcard, card_id, "Card")
+    data = body.model_dump(exclude_unset=True)
+    if data.get("subject_id"):
+        _get(db, Subject, data["subject_id"], "Matéria")
+    for field, value in data.items():
+        if value is not None:
+            setattr(card, field, value)
+    db.commit()
+    return card_out(db, card)
+
+
+@router.delete("/flashcards/{card_id}", response_model=OkResponse)
+def delete_card(card_id: str, db: Session = Depends(get_db)) -> OkResponse:
+    db.delete(_get(db, Flashcard, card_id, "Card"))
+    db.commit()
+    return OkResponse()
+
+
+@router.post("/flashcards/{card_id}/review", response_model=CardOut)
+def review_card(card_id: str, body: CardReviewIn, db: Session = Depends(get_db)) -> CardOut:
+    card = study.review_card(db, _get(db, Flashcard, card_id, "Card"), body.grade)
+    db.commit()
+    return card_out(db, card)
+
+
+@router.post("/flashcards/{card_id}/check", response_model=CardCheckOut)
+async def check_card(card_id: str, body: CardCheckIn, db: Session = Depends(get_db)) -> CardCheckOut:
+    """A IA compara a resposta digitada com o verso e sugere a nota. Nada é gravado."""
+    card = _get(db, Flashcard, card_id, "Card")
+    front, back = card.front, card.back
+    db.rollback()  # nenhuma transação aberta enquanto a IA pensa
+    try:
+        result = await check_answer(get_ai_settings(db), front, back, body.answer)
+    except AIError as exc:
+        raise _ai_error(exc) from exc
+    return CardCheckOut(**result)
+
+
+@router.post("/flashcards/generate", response_model=CardGenerateOut)
+async def generate(body: CardGenerateIn, db: Session = Depends(get_db)) -> CardGenerateOut:
+    """Prévia de cards tirados de uma nota ou de um texto. Nada é salvo aqui."""
+    if body.note_id:
+        note = _get(db, Note, body.note_id, "Nota")
+        text = f"{note.name}\n\n{note.body or ''}"
+    else:
+        text = body.text
+    if not text.strip():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Cole um texto ou escolha uma nota com conteúdo.")
+    settings = get_ai_settings(db)
+    db.rollback()
+    try:
+        result = await generate_cards(settings, text, body.max_cards)
+    except AIError as exc:
+        raise _ai_error(exc) from exc
+    return CardGenerateOut(cards=result.cards, dropped=result.dropped, ai=result.ai)

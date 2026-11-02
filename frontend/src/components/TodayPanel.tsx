@@ -35,6 +35,12 @@ export function TodayPanel({ data, conflicts, pending, className }: { data: Toda
     ...data.tasks_due.map((t) => <TaskEntry key={`t-${t.id}`} task={t} />),
     ...habits.map((h) => <HabitEntry key={`h-${h.id}`} habit={h} />),
     studyEntry(study),
+    study && study.cards_due > 0 && (
+      <Entry key="cards" label="Cards" href="/estudos/revisar" trailing={String(study.cards_due)}>
+        <span>{study.cards_due === 1 ? "1 flashcard para revisar" : `${study.cards_due} flashcards para revisar`}</span>
+        <Meta>repetição espaçada</Meta>
+      </Entry>
+    ),
     ...data.decisions_due.map((d) => (
       <Entry key={`d-${d.id}`} label="Decisão" href={`/decisoes?abrir=${d.id}`}>
         <span className="truncate">{d.title}</span>

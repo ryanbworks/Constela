@@ -1,8 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Archive, Clock, Play, Plus, Trash2 } from "lucide-react";
+import { Archive, Clock, Layers, Play, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { CardFormSheet, CardGenerateSheet, CardList } from "../components/Flashcards";
 import { FocusPanel, useTimerActions } from "../components/FocusTimer";
 import { ConfirmDialog, Sheet, useToast } from "../components/overlays";
 import { Button, EmptyState, ErrorState, Field, IconButton, Input, PageHeader, Panel, Select, Skeleton, Spinner, Textarea } from "../components/ui";
@@ -33,6 +34,8 @@ export function StudyPage() {
   const [creating, setCreating] = useState(false);
   const [logging, setLogging] = useState(false);
   const [finished, setFinished] = useState<StudySession | null>(null);
+  const [cardForm, setCardForm] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const openId = params.get("materia");
   const setOpen = (id: string | null) => setParams(id ? { materia: id } : {}, { replace: true });
 
@@ -101,6 +104,30 @@ export function StudyPage() {
             </Panel>
           </div>
 
+          <div className="flex flex-col gap-6">
+          <Panel className="px-4 sm:px-5 py-4" aria-labelledby="cards-title">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="cards-title" className="text-[17px] font-semibold">Flashcards</h2>
+              <span className="tabular text-[12.5px] text-text-3">{plural(subjects.reduce((n, s) => n + s.cards_total, 0), "card", "cards")}</span>
+            </div>
+            <p className="mt-1 text-[15px] text-text-2">
+              {data.cards_due ? (
+                <><span className="tabular text-text">{data.cards_due}</span> para revisar hoje.</>
+              ) : (
+                "Nenhum card para revisar hoje."
+              )}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {data.cards_due > 0 && (
+                <Link to="/estudos/revisar" className="inline-flex h-10 items-center gap-2 rounded-ctl border border-line bg-surface-2 px-4 text-[15px] hover:bg-surface-3">
+                  <Layers className="size-4" aria-hidden /> Revisar agora
+                </Link>
+              )}
+              <Button variant="ghost" onClick={() => setCardForm(true)} icon={<Plus className="size-4" aria-hidden />}>Novo card</Button>
+              <Button variant="ghost" onClick={() => setGenerating(true)} icon={<Sparkles className="size-4" aria-hidden />}>Criar com a IA</Button>
+            </div>
+          </Panel>
+
           <Panel className="px-4 sm:px-5 py-4" aria-labelledby="week-title">
             <h2 id="week-title" className="text-[17px] font-semibold">Semana</h2>
             <p className="tabular text-[13px] text-text-3 mt-0.5">
@@ -129,11 +156,14 @@ export function StudyPage() {
               </ul>
             )}
           </Panel>
+          </div>
         </div>
       )}
 
       <SubjectSheet open={creating} onClose={() => setCreating(false)} />
-      <SubjectDetailSheet subjectId={openId} onClose={() => setOpen(null)} />
+      <SubjectDetailSheet subjectId={openId} subjects={subjects} onClose={() => setOpen(null)} />
+      {cardForm && <CardFormSheet subjects={subjects} onClose={() => setCardForm(false)} />}
+      {generating && <CardGenerateSheet subjects={subjects} onClose={() => setGenerating(false)} />}
       {logging && <LogTimeSheet subjects={subjects} onClose={() => setLogging(false)} />}
     </div>
   );
@@ -164,6 +194,7 @@ function SubjectRow({ subject: s, running, onOpen }: { subject: Subject; running
           {[
             met ? "meta da semana cumprida" : s.weekly_target_minutes ? `faltam ${minutesLabel(s.remaining_minutes)}` : "sem meta semanal",
             exam !== null && exam >= 0 && (exam === 0 ? "prova hoje" : `prova em ${plural(exam, "dia", "dias")}`),
+            s.cards_total > 0 && (s.cards_due ? `${s.cards_due} ${s.cards_due === 1 ? "card" : "cards"} hoje` : plural(s.cards_total, "card", "cards")),
             s.last_studied && `último estudo ${formatDay(s.last_studied, false)}`,
           ].filter(Boolean).join(" · ")}
         </span>
@@ -329,9 +360,11 @@ function SubjectSheet({ open, onClose, subject }: { open: boolean; onClose: () =
   );
 }
 
-function SubjectDetailSheet({ subjectId, onClose }: { subjectId: string | null; onClose: () => void }) {
+function SubjectDetailSheet({ subjectId, subjects, onClose }: { subjectId: string | null; subjects: Subject[]; onClose: () => void }) {
   const { data: subject, isLoading, error } = useSubject(subjectId);
   const [editing, setEditing] = useState(false);
+  const [cardForm, setCardForm] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const invalidate = useInvalidateData();
   const toast = useToast();
@@ -357,7 +390,7 @@ function SubjectDetailSheet({ subjectId, onClose }: { subjectId: string | null; 
   return (
     <>
       <Sheet
-        open={Boolean(subjectId) && !editing}
+        open={Boolean(subjectId) && !editing && !cardForm && !generating}
         onOpenChange={(o) => !o && onClose()}
         title={subject?.name ?? "Matéria"}
         size="lg"
@@ -430,6 +463,21 @@ function SubjectDetailSheet({ subjectId, onClose }: { subjectId: string | null; 
                 </ul>
               )}
             </div>
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <h3 className="catalog">Flashcards</h3>
+                <div className="flex flex-wrap gap-1">
+                  {subject.cards_due > 0 && (
+                    <Link to={`/estudos/revisar?materia=${subject.id}`} onClick={onClose} className="inline-flex h-8 items-center gap-1.5 rounded-ctl px-3 text-[13.5px] text-text-2 hover:bg-surface-2 hover:text-text">
+                      <Layers className="size-3.5" aria-hidden /> Revisar {subject.cards_due}
+                    </Link>
+                  )}
+                  <Button size="sm" variant="ghost" onClick={() => setCardForm(true)} icon={<Plus className="size-3.5" aria-hidden />}>Card</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setGenerating(true)} icon={<Sparkles className="size-3.5" aria-hidden />}>Criar com a IA</Button>
+                </div>
+              </div>
+              <CardList subjectId={subject.id} />
+            </div>
             {subject.backlinks.length > 0 && (
               <div>
                 <h3 className="catalog mb-1">Mencionada em</h3>
@@ -446,6 +494,8 @@ function SubjectDetailSheet({ subjectId, onClose }: { subjectId: string | null; 
         )}
       </Sheet>
       {editing && subject && <SubjectSheet open subject={subject} onClose={() => setEditing(false)} />}
+      {cardForm && subject && <CardFormSheet subjects={subjects} subjectId={subject.id} onClose={() => setCardForm(false)} />}
+      {generating && subject && <CardGenerateSheet subjects={subjects} subjectId={subject.id} onClose={() => setGenerating(false)} />}
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}

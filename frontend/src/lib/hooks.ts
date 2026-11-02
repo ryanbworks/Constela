@@ -40,6 +40,7 @@ import type {
   Review,
   ReviewPeriod,
   ReviewSummary,
+  Flashcard,
   StudySummary,
   StudyTimer,
   Subject,
@@ -107,6 +108,7 @@ export const keys = {
   subject: (id: string) => ["subject", id] as const,
   studySummary: ["study-summary"] as const,
   studyTimer: ["study-timer"] as const,
+  flashcards: (params?: object) => ["flashcards", params ?? {}] as const,
 };
 
 export function useAuthStatus() {
@@ -414,6 +416,10 @@ export function useStudyTimer() {
   return useQuery({ queryKey: keys.studyTimer, queryFn: () => api.get<StudyTimer>("/study/timer"), refetchInterval: 60_000, refetchOnWindowFocus: true });
 }
 
+export function useFlashcards(params: { subject_id?: string; due?: boolean } = {}, enabled = true) {
+  return useQuery({ queryKey: keys.flashcards(params), queryFn: () => api.get<Flashcard[]>(`/flashcards${qs(params)}`), enabled });
+}
+
 export function useReconnect() {
   return useQuery({ queryKey: keys.reconnect, queryFn: () => api.get<ReconnectItem[]>("/people-reconnect") });
 }
@@ -458,7 +464,7 @@ export function useToday() {
 export function useInvalidateData() {
   const client = useQueryClient();
   return () => {
-    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self", "inbox", "inbox-count", "projects", "project", "tasks", "goals", "goal", "habits", "reconnect", "decisions", "decision", "reviews", "review", "review-preview", "today", "chat-suggestions", "subjects", "subject", "study-summary", "study-timer"];
+    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self", "inbox", "inbox-count", "projects", "project", "tasks", "goals", "goal", "habits", "reconnect", "decisions", "decision", "reviews", "review", "review-preview", "today", "chat-suggestions", "subjects", "subject", "study-summary", "study-timer", "flashcards"];
     return Promise.all(roots.map((root) => client.invalidateQueries({ queryKey: [root] })));
   };
 }

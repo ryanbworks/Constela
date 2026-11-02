@@ -10,7 +10,7 @@ from app.models.growth import GOAL_STATUSES, HABIT_CADENCES, PROJECT_KINDS, PROJ
 from app.models.memory import Memory, MemoryEntity, MemoryRevision
 from app.models.reflection import OUTCOME_RATINGS, Decision, Review
 from app.models.relationship import RELATIONSHIP_TYPES, Relationship
-from app.models.study import SESSION_SOURCES, StudySession, Subject
+from app.models.study import CARD_GRADES, CARD_SOURCES, SESSION_SOURCES, CardReview, Flashcard, StudySession, Subject
 from app.models.user import User, UserSession
 
 __all__ = [
@@ -45,6 +45,10 @@ __all__ = [
     "RELATIONSHIP_TYPES",
     "Relationship",
     "Review",
+    "CARD_GRADES",
+    "CARD_SOURCES",
+    "CardReview",
+    "Flashcard",
     "SESSION_SOURCES",
     "StudySession",
     "Subject",

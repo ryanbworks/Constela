@@ -10,12 +10,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.database import utcnow
-from app.models import StudySession, Subject
+from app.models import CardReview, Flashcard, StudySession, Subject
 from app.services.growth import week_start
+from app.services.srs import CardState, schedule
 from app.services.text import normalize
 
 # Timer esquecido aberto: o servidor encerra e marca para conferir.
@@ -108,8 +109,11 @@ def log_session(db: Session, subject: Subject, minutes: int, day: date | None = 
     if day > today:
         raise StudyError("Não dá para registrar estudo num dia que ainda não chegou.")
     if day == today:
-        started = now - timedelta(minutes=minutes)
-        ended = now
+        # Conta no dia em que foi registrado: logo depois da meia-noite, "estudei 40 min"
+        # não pode cair no dia (ou na semana) anterior.
+        midnight = datetime.combine(today, time.min).astimezone(timezone.utc)
+        started = max(now - timedelta(minutes=minutes), midnight)
+        ended = started + timedelta(minutes=minutes)
     else:
         started = datetime.combine(day, time(12)).astimezone(timezone.utc)
         ended = started + timedelta(minutes=minutes)
@@ -194,3 +198,56 @@ def find_subjects(db: Session, name: str) -> list[Subject]:
         if found:
             return found
     return []
+
+
+# ---------------------------------------------------------------- flashcards
+def card_state(card: Flashcard) -> CardState:
+    return CardState(interval_days=card.interval_days, ease=card.ease, reps=card.reps, lapses=card.lapses)
+
+
+def new_card(subject: Subject, front: str, back: str, *, today: date | None = None, source_type: str = "manual",
+             source_id: str | None = None, source_quote: str = "") -> Flashcard:
+    """Card novo: já entra na revisão de hoje."""
+    return Flashcard(subject_id=subject.id, front=front, back=back, due=today or date.today(), source_type=source_type,
+                     source_id=source_id, source_quote=source_quote)
+
+
+def due_cards_stmt(today: date | None = None, subject_id: str | None = None):
+    today = today or date.today()
+    stmt = (
+        select(Flashcard).join(Subject, Subject.id == Flashcard.subject_id)
+        .where(Flashcard.suspended.is_(False), Flashcard.due <= today, Subject.archived.is_(False))
+        .order_by(Flashcard.due, Flashcard.created_at)
+    )
+    return stmt.where(Flashcard.subject_id == subject_id) if subject_id else stmt
+
+
+def card_counts(db: Session, today: date | None = None) -> dict[str, tuple[int, int]]:
+    """Cards por matéria: (total ativo, para revisar hoje)."""
+    today = today or date.today()
+    due = case((Flashcard.due <= today, 1), else_=0)
+    rows = db.execute(
+        select(Flashcard.subject_id, func.count(), func.sum(due)).where(Flashcard.suspended.is_(False)).group_by(Flashcard.subject_id)
+    ).all()
+    return {subject_id: (total, int(due_count or 0)) for subject_id, total, due_count in rows}
+
+
+def review_card(db: Session, card: Flashcard, grade: str, today: date | None = None, now: datetime | None = None) -> Flashcard:
+    today = today or date.today()
+    before = card.interval_days
+    state, due = schedule(card_state(card), grade, today)
+    card.interval_days, card.ease, card.reps, card.lapses = state.interval_days, state.ease, state.reps, state.lapses
+    card.due = due
+    card.last_reviewed_at = now or utcnow()
+    db.add(CardReview(card_id=card.id, grade=grade, interval_before=before, interval_after=state.interval_days,
+                      reviewed_at=card.last_reviewed_at))
+    db.flush()
+    return card
+
+
+def review_stats(db: Session, start: date, end: date) -> dict:
+    """Respostas a cards no período e a taxa de acerto (bom ou fácil)."""
+    begin, finish = utc_bounds(start, end)
+    grades = list(db.scalars(select(CardReview.grade).where(CardReview.reviewed_at >= begin, CardReview.reviewed_at < finish)))
+    right = sum(1 for g in grades if g in ("good", "easy"))
+    return {"reviews": len(grades), "retention": round(right / len(grades), 2) if grades else None}

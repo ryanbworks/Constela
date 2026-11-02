@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, Field
 
@@ -46,6 +46,8 @@ class SubjectOut(Schema):
     remaining_minutes: int
     last_studied: date | None
     created_at: datetime
+    cards_total: int = 0
+    cards_due: int = 0
 
 
 class SessionOut(Schema):
@@ -102,9 +104,92 @@ class StudySummary(Schema):
     subjects: list[SubjectOut]
     today: list[SessionOut]
     active: SessionOut | None
+    cards_due: int = 0
 
 
 class SubjectDetail(SubjectOut):
     sessions: list[SessionOut]
     total_minutes: int
     backlinks: list[BacklinkOut]
+
+
+# ------------------------------------------------------------------ flashcards
+CardText = Annotated[str, Field(min_length=1, max_length=2000), AfterValidator(_clean_text)]
+Grade = Literal["again", "hard", "good", "easy"]
+
+
+class CardCreate(Schema):
+    subject_id: str = Field(max_length=32)
+    front: CardText
+    back: CardText
+
+
+class CardUpdate(Schema):
+    front: CardText | None = None
+    back: CardText | None = None
+    subject_id: str | None = Field(None, max_length=32)
+    suspended: bool | None = None
+
+
+class CardOut(Schema):
+    id: str
+    subject: EntityRefOut
+    front: str
+    back: str
+    source_type: str
+    source_id: str | None
+    source_quote: str
+    suspended: bool
+    due: date
+    interval_days: int
+    reps: int
+    lapses: int
+    last_reviewed_at: datetime | None
+    created_at: datetime
+    # Em quantos dias o card volta para cada resposta (again/hard/good/easy).
+    next_intervals: dict[str, int]
+
+
+class CardReviewIn(Schema):
+    grade: Grade
+
+
+class CardCheckIn(Schema):
+    answer: Annotated[str, Field(max_length=2000)] = ""
+
+
+class AIUsed(Schema):
+    kind: str
+    label: str
+    model: str
+
+
+class CardCheckOut(Schema):
+    grade: Grade
+    feedback: str
+    ai: AIUsed | None
+
+
+class GeneratedCard(Schema):
+    front: str
+    back: str
+    quote: str
+
+
+class CardGenerateIn(Schema):
+    note_id: str | None = Field(None, max_length=32)
+    text: Annotated[str, Field(max_length=20000)] = ""
+    max_cards: Annotated[int, Field(ge=1, le=20)] = 12
+
+
+class CardGenerateOut(Schema):
+    cards: list[GeneratedCard]
+    dropped: int
+    ai: AIUsed | None
+
+
+class CardBatchIn(Schema):
+    subject_id: str = Field(max_length=32)
+    source_type: Literal["note", "text"] = "text"
+    source_id: str | None = Field(None, max_length=32)
+    cards: Annotated[list[GeneratedCard], Field(min_length=1, max_length=50)]

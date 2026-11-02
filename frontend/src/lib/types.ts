@@ -864,6 +864,8 @@ export interface Subject {
   remaining_minutes: number;
   last_studied: string | null;
   created_at: string;
+  cards_total: number;
+  cards_due: number;
 }
 
 export interface StudySession {
@@ -901,4 +903,49 @@ export interface StudySummary {
   subjects: Subject[];
   today: StudySession[];
   active: StudySession | null;
+  cards_due: number;
+}
+
+export type CardGrade = "again" | "hard" | "good" | "easy";
+
+export interface Flashcard {
+  id: string;
+  subject: EntityRef;
+  front: string;
+  back: string;
+  source_type: "manual" | "note" | "text" | "chat";
+  source_id: string | null;
+  source_quote: string;
+  suspended: boolean;
+  due: string;
+  interval_days: number;
+  reps: number;
+  lapses: number;
+  last_reviewed_at: string | null;
+  created_at: string;
+  next_intervals: Record<CardGrade, number>;
+}
+
+export interface AIUsed {
+  kind: "boost" | "normal";
+  label: string;
+  model: string;
+}
+
+export interface CardCheck {
+  grade: CardGrade;
+  feedback: string;
+  ai: AIUsed | null;
+}
+
+export interface GeneratedCard {
+  front: string;
+  back: string;
+  quote: string;
+}
+
+export interface CardGeneration {
+  cards: GeneratedCard[];
+  dropped: number;
+  ai: AIUsed | null;
 }

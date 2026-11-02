@@ -1,16 +1,17 @@
 import { useMutation } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, MessageCircle, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Layers, MessageCircle, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useAppActions } from "../components/app-context";
 import { BacklinkList } from "../components/Backlinks";
+import { CardGenerateSheet } from "../components/Flashcards";
 import { NoteEditor } from "../components/NoteEditor";
 import { ConfirmDialog, useToast } from "../components/overlays";
 import { RelatedItems, TypeBadge } from "../components/RelatedItems";
 import { Button, ErrorState, Panel, Skeleton } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDateTime, NOTE_KIND_LABELS } from "../lib/format";
-import { useInvalidateData, useNote } from "../lib/hooks";
+import { useInvalidateData, useNote, useSubjects } from "../lib/hooks";
 import { RichText } from "../lib/richtext";
 
 export function NotePage() {
@@ -18,6 +19,8 @@ export function NotePage() {
   const { data: note, isLoading, error, refetch } = useNote(id);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [makingCards, setMakingCards] = useState(false);
+  const { data: subjects = [] } = useSubjects();
   const invalidate = useInvalidateData();
   const navigate = useNavigate();
   const toast = useToast();
@@ -74,7 +77,13 @@ export function NotePage() {
             <Button size="sm" variant="ghost" onClick={() => openChat({ prompt: `Sobre a minha nota “${note.title}”: ` })} icon={<MessageCircle className="size-3.5" aria-hidden />}>
               Perguntar à IA
             </Button>
+            {subjects.length > 0 && note.body.trim().length >= 40 && (
+              <Button size="sm" variant="ghost" onClick={() => setMakingCards(true)} icon={<Layers className="size-3.5" aria-hidden />}>
+                Criar flashcards
+              </Button>
+            )}
           </div>
+          {makingCards && <CardGenerateSheet subjects={subjects} noteId={note.id} noteTitle={note.title} onClose={() => setMakingCards(false)} />}
           {note.body.trim() ? <RichText text={note.body} targets={note.link_targets} /> : <p className="text-text-3">Nota sem texto.</p>}
           {note.source_url && (
             <a href={note.source_url} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex items-center gap-1.5 text-[14px] text-text-2 hover:text-text break-all">
