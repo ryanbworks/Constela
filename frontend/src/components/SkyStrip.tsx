@@ -15,7 +15,47 @@ let alreadyLit = false;
  * Faixa do céu no painel: o mesmo catálogo do Mapa do céu (mesmas coordenadas),
  * ajustado à largura da faixa. Tamanho da estrela = magnitude; linhas nas cores das relações.
  */
-export function SkyStrip({ nodes, people, edges }: { nodes: GraphNode[]; people: PersonSummary[]; edges: GraphEdge[] }) {
+/**
+ * A faixa é bem mais larga que alta: estrelas que no mapa ficam separadas podem cair uma em
+ * cima da outra aqui. Afasta os pares próximos demais sem mudar o desenho geral do céu. A
+ * distância horizontal pesa menos que a proporção real da faixa (``aspect``) porque o nome
+ * ocupa espaço à direita da estrela.
+ */
+function spreadApart(stars: { x: number; y: number }[], aspect = 1.5, minGap = 16) {
+  for (let round = 0; round < 80; round++) {
+    let moved = false;
+    for (let i = 0; i < stars.length; i++) {
+      for (let j = i + 1; j < stars.length; j++) {
+        const a = stars[i];
+        const b = stars[j];
+        let dx = (b.x - a.x) * aspect;
+        let dy = b.y - a.y;
+        let dist = Math.hypot(dx, dy);
+        if (dist >= minGap) continue;
+        if (dist < 0.01) {
+          dx = Math.cos(i + j);
+          dy = Math.sin(i + j);
+          dist = 1;
+        }
+        const push = (minGap - dist) / 2;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        a.x -= (ux * push) / aspect;
+        a.y -= uy * push;
+        b.x += (ux * push) / aspect;
+        b.y += uy * push;
+        moved = true;
+      }
+    }
+    for (const s of stars) {
+      s.x = Math.min(84, Math.max(5, s.x));
+      s.y = Math.min(86, Math.max(14, s.y));
+    }
+    if (!moved) break;
+  }
+}
+
+export function SkyStrip({ nodes, people, edges, className }: { nodes: GraphNode[]; people: PersonSummary[]; edges: GraphEdge[]; className?: string }) {
   const stars = useMemo(() => {
     const counts = new Map(people.map((p) => [p.id, p.memory_count]));
     // Mesma física do Mapa do céu, calculada de uma vez: as duas telas mostram o mesmo céu.
@@ -26,23 +66,31 @@ export function SkyStrip({ nodes, people, edges }: { nodes: GraphNode[]; people:
     const minY = Math.min(...pts.map((p) => p.y));
     const maxY = Math.max(...pts.map((p) => p.y));
     const scale = (v: number, min: number, max: number, lo: number, hi: number) => (max - min < 1 ? (lo + hi) / 2 : lo + ((v - min) / (max - min)) * (hi - lo));
-    return nodes.map((n) => {
+    const placed = nodes.map((n) => {
       const pos = positions.get(n.id)!;
       const count = counts.get(n.id) ?? 0;
       return {
         node: n,
         count,
         // Margens para os rótulos não saírem da faixa.
-        x: scale(pos.x, minX, maxX, 6, 88),
+        x: scale(pos.x, minX, maxX, 5, 84),
         y: scale(pos.y, minY, maxY, 16, 84),
         mag: magnitude(count),
       };
     });
+    spreadApart(placed);
+    return placed;
   }, [nodes, people, edges]);
   const prefetch = usePrefetchPerson();
   const byId = new Map(stars.map((s) => [s.node.id, s]));
   // Ordem de brilho: as mais brilhantes acendem primeiro, como estrelas ao anoitecer.
-  const byBrightness = [...stars].sort((a, b) => a.mag - b.mag || b.count - a.count);
+  // Empate de brilho (ex.: ninguém com memórias ainda): quem tem mais conexões vem antes.
+  const degree = new Map<string, number>();
+  for (const e of edges) {
+    degree.set(e.source, (degree.get(e.source) ?? 0) + 1);
+    degree.set(e.target, (degree.get(e.target) ?? 0) + 1);
+  }
+  const byBrightness = [...stars].sort((a, b) => a.mag - b.mag || b.count - a.count || (degree.get(b.node.id) ?? 0) - (degree.get(a.node.id) ?? 0));
   const rank = new Map(byBrightness.map((s, i) => [s.node.id, i]));
   // Rótulos só para as estrelas mais brilhantes, para não poluir.
   const labeled = new Set(byBrightness.slice(0, 8).map((s) => s.node.id));
@@ -55,7 +103,7 @@ export function SkyStrip({ nodes, people, edges }: { nodes: GraphNode[]; people:
   const linesStart = Math.min(stars.length * 60, 900) + 120;
 
   return (
-    <div className="relative h-[200px] sm:h-[240px] overflow-hidden rounded-panel border border-line-soft bg-rail graticule">
+    <div className={clsx("relative h-[200px] sm:h-[240px] overflow-hidden rounded-panel border border-line-soft bg-rail graticule", className)}>
       <StarField meteors="rare" interactive density={0.7} />
       <svg className="absolute inset-0 size-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
         {edges.map((e, i) => {
