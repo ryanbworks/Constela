@@ -21,7 +21,7 @@ from app.services.text import clip, normalize
 
 LINK_PATTERN = re.compile(r"\[\[([^\[\]|\n]{1,200})(?:\|([^\[\]\n]{1,200}))?\]\]")
 LINKABLE_TYPES = ("person", "note", "project", "goal", "subject")
-# Em empate de nomes, pessoas vêm primeiro (é o uso mais comum no Mental).
+# Em empate de nomes, pessoas vêm primeiro (é o uso mais comum no Constela).
 TYPE_PRIORITY = {"person": 0, "project": 1, "goal": 2, "subject": 3, "note": 4}
 TYPE_LABELS = {"person": "Pessoa", "note": "Nota", "project": "Projeto", "goal": "Meta", "subject": "Matéria"}
 

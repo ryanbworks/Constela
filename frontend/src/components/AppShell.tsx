@@ -104,7 +104,7 @@ function Brand({ compact }: { compact?: boolean }) {
         <circle cx="47" cy="44" r="3" fill="var(--star)" />
       </svg>
       <span className="leading-none">
-        <span className="block text-[20px] font-semibold tracking-[-0.01em]">Mental</span>
+        <span className="block text-[20px] font-semibold tracking-[-0.01em]">Constela</span>
         {!compact && <span className="catalog block mt-1 !text-[10px]">Segundo Cérebro</span>}
       </span>
     </span>

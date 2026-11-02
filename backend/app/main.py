@@ -24,12 +24,13 @@ from app.config import get_settings
 from app.database import SessionLocal
 from app.migrate import run_migrations
 from app.models import User
-from app.routers import ai, auth, growth, inbox, journal, memories, notes, overview, people, reflection, relationships, semantic, study, system
+from app.routers import ai, auth, google, growth, inbox, journal, memories, notes, overview, people, reflection, relationships, semantic, study, system
 from app.security import CSRF_HEADER, get_setup_code
 from app.services import brain_registry, growth_registry, reflection_registry, semantic_sources, study_registry  # noqa: F401  (registram fontes, backlinks e contexto)
 from app.services.backup import maybe_auto_backup
 from app.services.reflection import background_loop as reviews_loop
 from app.services.semantic import background_loop as semantic_loop
+from app.services.google_calendar import background_loop as google_loop
 
 log = logging.getLogger("segundo_cerebro")
 
@@ -138,6 +139,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         tasks.append(asyncio.create_task(semantic_loop(settings.semantic_index_seconds)))
     if settings.review_check_seconds > 0:
         tasks.append(asyncio.create_task(reviews_loop(settings.review_check_seconds)))
+    # Google Agenda: só trabalha quando conectado; acorda a cada 15 min ou quando um bloco muda.
+    tasks.append(asyncio.create_task(google_loop()))
     yield
     for task in tasks:
         task.cancel()
@@ -154,7 +157,7 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json",
     )
 
-    for module in (auth, people, relationships, memories, notes, journal, inbox, growth, study, reflection, overview, ai, semantic, system):
+    for module in (auth, people, relationships, memories, notes, journal, inbox, growth, study, google, reflection, overview, ai, semantic, system):
         app.include_router(module.router)
 
     @app.get("/api/health", tags=["sistema"])

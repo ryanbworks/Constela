@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { CardFormSheet, CardGenerateSheet, CardList } from "../components/Flashcards";
 import { FocusPanel, useTimerActions } from "../components/FocusTimer";
+import { PlanSheet, WeekBlocks } from "../components/StudyPlanner";
 import { ConfirmDialog, Sheet, useToast } from "../components/overlays";
 import { Button, EmptyState, ErrorState, Field, IconButton, Input, PageHeader, Panel, Select, Skeleton, Spinner, Textarea } from "../components/ui";
 import { api } from "../lib/api";
@@ -36,6 +37,7 @@ export function StudyPage() {
   const [finished, setFinished] = useState<StudySession | null>(null);
   const [cardForm, setCardForm] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [planning, setPlanning] = useState(false);
   const openId = params.get("materia");
   const setOpen = (id: string | null) => setParams(id ? { materia: id } : {}, { replace: true });
 
@@ -134,6 +136,9 @@ export function StudyPage() {
               {formatDay(data.week_start, false)} a {formatDay(data.week_end, false)}
             </p>
             <WeekStrip start={data.week_start} studied={data.days_studied} />
+            <div className="mt-5">
+              <WeekBlocks onPlan={() => setPlanning(true)} />
+            </div>
             <h3 className="catalog mt-5 mb-1">Hoje</h3>
             {data.today.length === 0 ? (
               <p className="py-2 text-[14.5px] text-text-2">Nada estudado hoje ainda.</p>
@@ -164,6 +169,7 @@ export function StudyPage() {
       <SubjectDetailSheet subjectId={openId} subjects={subjects} onClose={() => setOpen(null)} />
       {cardForm && <CardFormSheet subjects={subjects} onClose={() => setCardForm(false)} />}
       {generating && <CardGenerateSheet subjects={subjects} onClose={() => setGenerating(false)} />}
+      {planning && <PlanSheet onClose={() => setPlanning(false)} />}
       {logging && <LogTimeSheet subjects={subjects} onClose={() => setLogging(false)} />}
     </div>
   );

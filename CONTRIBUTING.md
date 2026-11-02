@@ -1,6 +1,6 @@
 # Guia de contribuição
 
-O Mental é um projeto pessoal e privado. Este guia documenta o fluxo usado no repositório para manter o histórico limpo e o produto confiável.
+O Constela é um projeto pessoal. Este guia documenta o fluxo usado no repositório para manter o histórico limpo e o produto confiável.
 
 ## Fluxo de trabalho
 

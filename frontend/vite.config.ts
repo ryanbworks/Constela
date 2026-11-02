@@ -18,8 +18,8 @@ export default defineConfig(({ mode }) => {
         injectRegister: false,
         includeAssets: ["favicon.svg", "apple-touch-icon.png"],
         manifest: {
-          name: "Mental — Segundo Cérebro",
-          short_name: "Mental",
+          name: "Constela — Segundo Cérebro",
+          short_name: "Constela",
           description: "Seu segundo cérebro: pessoas, notas, diário e metas, com IA local.",
           lang: "pt-BR",
           start_url: "/",

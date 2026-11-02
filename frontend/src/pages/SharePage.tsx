@@ -61,7 +61,7 @@ export function SharePage() {
       {empty && !done && !save.isPending && (
         <>
           <h1 className="text-[24px] font-semibold">Nada para guardar</h1>
-          <p className="text-text-2">Use “Compartilhar” em outro app e escolha o Mental para mandar links e textos para cá.</p>
+          <p className="text-text-2">Use “Compartilhar” em outro app e escolha o Constela para mandar links e textos para cá.</p>
           <Link to="/entrada" className="text-gold-fg hover:underline">
             Ir para a caixa de entrada
           </Link>

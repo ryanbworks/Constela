@@ -17,10 +17,7 @@ frontend/dist/
 frontend/.env.local
 
 # Ferramentas
-.impeccable/review/
-.impeccable/live/
-.impeccable/config.local.json
+.impeccable/
 
 # Build incremental do TypeScript
 *.tsbuildinfo
-.impeccable/hook.cache.json

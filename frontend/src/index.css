@@ -254,7 +254,7 @@
 }
 
 /* ------------------------------------------------------------------ movimento
-   Vocabulário de animação do Mental. Desacelerações exponenciais, saídas mais
+   Vocabulário de animação do Constela. Desacelerações exponenciais, saídas mais
    rápidas que entradas, tudo em CSS. "Reduzir movimento" encurta tudo (regra no fim). */
 
 @keyframes fade-out {

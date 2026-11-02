@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
  * não aparece com "reduzir movimento" (o toast já confirma o salvamento).
  */
 
-const EVENT = "mental:constellation";
+const EVENT = "constela:constellation";
 const MAX_STARS = 7;
 const TOTAL_MS = 2500;
 

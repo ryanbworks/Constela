@@ -1,4 +1,4 @@
-﻿# Inicia o Mental: API + site (build do frontend) na porta 8000.
+﻿# Inicia o Constela: API + site (build do frontend) na porta 8000.
 #
 #   scripts\start.ps1            -> acessível no PC e no celular pela rede local (Wi-Fi)
 #   scripts\start.ps1 -SoLocal   -> só neste computador
@@ -55,8 +55,8 @@ if ($needsBuild) {
 $listener = Get-NetTCPConnection -LocalPort $Porta -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($listener) {
     $running = Get-CimInstance Win32_Process -Filter "ProcessId = $($listener.OwningProcess)"
-    $isMental = $running.CommandLine -like ('*"' + $python + '" -m uvicorn app.main:app *')
-    if (-not $isMental) {
+    $isConstela = $running.CommandLine -like ('*"' + $python + '" -m uvicorn app.main:app *')
+    if (-not $isConstela) {
         Write-Host "A porta $Porta está ocupada por outro programa. Use iniciar.bat -Porta 8080." -ForegroundColor Red
         exit 1
     }
@@ -74,14 +74,14 @@ if ($listener) {
             $health = Invoke-RestMethod "$url/api/health" -TimeoutSec 5
             if ($health.status -ne "ok") { throw "Servidor indisponível" }
         } catch {
-            Write-Host "O Mental está aberto, mas ainda não responde. Aguarde a inicialização ou feche a janela do servidor e tente de novo." -ForegroundColor Yellow
+            Write-Host "O Constela está aberto, mas ainda não responde. Aguarde a inicialização ou feche a janela do servidor e tente de novo." -ForegroundColor Yellow
             exit 1
         }
-        Write-Host "Mental já está em execução em $url" -ForegroundColor Green
+        Write-Host "Constela já está em execução em $url" -ForegroundColor Green
         if ($AbrirNavegador) { Start-Process $url }
         exit 0
     }
-    Write-Host "Atualizando o servidor do Mental..." -ForegroundColor Cyan
+    Write-Host "Atualizando o servidor do Constela..." -ForegroundColor Cyan
     $parent = Get-CimInstance Win32_Process -Filter "ProcessId = $($running.ParentProcessId)" -ErrorAction SilentlyContinue
     Stop-Process -Id $running.ProcessId -ErrorAction SilentlyContinue
     if ($parent -and $parent.CommandLine -like ('*"' + $python + '" -m uvicorn app.main:app *')) {
@@ -97,7 +97,7 @@ if ($Remoto) {
 }
 
 Write-Host ""
-Write-Host "Mental iniciando..." -ForegroundColor Cyan
+Write-Host "Constela iniciando..." -ForegroundColor Cyan
 Write-Host "  Neste computador:  http://localhost:$Porta"
 Write-Host "  Backend e frontend ficam disponíveis no mesmo endereço."
 Write-Host "  Deixe esta janela aberta. Use Ctrl+C para encerrar."
@@ -114,12 +114,12 @@ $browserJob = $null
 if ($AbrirNavegador) {
     # Abre a página só quando a API estiver pronta, sem uma aba de erro inicial.
     $browserJob = Start-Job -ArgumentList $url -ScriptBlock {
-        param($mentalUrl)
+        param($siteUrl)
         for ($attempt = 0; $attempt -lt 30; $attempt++) {
             try {
-                $ready = Invoke-RestMethod "$mentalUrl/api/health" -TimeoutSec 1
+                $ready = Invoke-RestMethod "$siteUrl/api/health" -TimeoutSec 1
                 if ($ready.status -eq "ok") {
-                    Start-Process $mentalUrl
+                    Start-Process $siteUrl
                     return
                 }
             } catch { }

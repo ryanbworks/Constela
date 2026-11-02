@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { api } from "../lib/api";
 import { NOTE_KIND_LABELS, daysUntilLabel, formatDay, formatPeriod, plural, todayISO } from "../lib/format";
-import { useInboxCount, useInvalidateData, useStudySummary } from "../lib/hooks";
-import type { Habit, StudySummary, Task, TodayPanel as TodayData } from "../lib/types";
+import { useCalendarEvents, useGoogleStatus, useInboxCount, useInvalidateData, useStudyBlocks, useStudySummary } from "../lib/hooks";
+import type { CalendarEvent, Habit, StudyBlock, StudySummary, Task, TodayPanel as TodayData } from "../lib/types";
 import { Panel } from "./ui";
 
 /**
@@ -18,6 +18,9 @@ export function TodayPanel({ data, conflicts, pending, className }: { data: Toda
   const { data: inbox } = useInboxCount();
   const openInbox = inbox?.open ?? 0;
   const { data: study } = useStudySummary();
+  const { data: blocks } = useStudyBlocks();
+  const { data: google } = useGoogleStatus();
+  const { data: calendar } = useCalendarEvents(Boolean(google?.connected));
   const build = data.habits.filter((h) => h.kind !== "avoid");
   const avoiding = data.habits.filter((h) => h.kind === "avoid");
   const habits = build.filter((h) => (h.cadence === "daily" ? !h.done_today : h.period_done < h.period_target));
@@ -25,6 +28,7 @@ export function TodayPanel({ data, conflicts, pending, className }: { data: Toda
   const review = conflicts + pending;
 
   const entries: ReactNode[] = [
+    agendaEntry(calendar?.events),
     ...data.birthdays.map((b) => (
       <Entry key={`b-${b.person.id}`} label="Parabéns" href={`/pessoas/${b.person.id}`} trailing={daysUntilLabel(b.days_until)} accent={b.days_until === 0}>
         <span className="inline-flex items-center gap-1.5">
@@ -43,7 +47,7 @@ export function TodayPanel({ data, conflicts, pending, className }: { data: Toda
         <Meta>{h.done_today ? "segue firme" : "recaída hoje, amanhã conta de novo"}</Meta>
       </Entry>
     )),
-    studyEntry(study),
+    studyEntry(study, blocks),
     study && study.cards_due > 0 && (
       <Entry key="cards" label="Cards" href="/estudos/revisar" trailing={String(study.cards_due)}>
         <span>{study.cards_due === 1 ? "1 flashcard para revisar" : `${study.cards_due} flashcards para revisar`}</span>
@@ -148,9 +152,44 @@ function Entry({ label, href, trailing, accent, control, children }: {
   );
 }
 
-/** Estudo do dia: o timer rodando, ou a matéria mais atrasada na meta da semana. */
-function studyEntry(study: StudySummary | undefined): ReactNode {
+function clock(iso: string): string {
+  return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function sameDay(iso: string, offset = 0): boolean {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return new Date(iso).toDateString() === d.toDateString();
+}
+
+/** Próximo compromisso do Google Agenda (hoje ou amanhã), do cache da última sincronização. */
+function agendaEntry(events: CalendarEvent[] | undefined): ReactNode {
+  const now = Date.now();
+  const next = events?.find((e) => new Date(e.end).getTime() > now && (sameDay(e.start) || sameDay(e.start, 1) || (e.all_day && new Date(e.start).getTime() <= now)));
+  if (!next) return null;
+  const today = sameDay(next.start) || (next.all_day && new Date(next.start).getTime() <= now);
+  const when = next.all_day ? (today ? "hoje, dia todo" : "amanhã, dia todo") : `${today ? "hoje" : "amanhã"} às ${clock(next.start)}`;
+  return (
+    <Entry key="agenda" label="Agenda" trailing={next.all_day ? undefined : clock(next.start)} accent={today && !next.all_day}>
+      <span className="truncate">{next.summary}</span>
+      <Meta>{when} · Google Agenda</Meta>
+    </Entry>
+  );
+}
+
+/** Estudo do dia: o timer rodando, o próximo bloco planejado ou a matéria mais atrasada na semana. */
+function studyEntry(study: StudySummary | undefined, blocks: StudyBlock[] | undefined): ReactNode {
   if (!study) return null;
+  const now = Date.now();
+  const block = !study.active && blocks?.find((b) => b.status === "planned" && sameDay(b.starts_at) && new Date(b.ends_at).getTime() > now);
+  if (block) {
+    return (
+      <Entry key="study" label="Estudo" href="/estudos" trailing={clock(block.starts_at)} accent>
+        <span className="truncate">Bloco de {block.subject.name}</span>
+        <Meta>{block.minutes} min{block.on_google ? " · na agenda" : ""}</Meta>
+      </Entry>
+    );
+  }
   if (study.active) {
     return (
       <Entry key="study" label="Estudo" href="/estudos" trailing="agora" accent>

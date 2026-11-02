@@ -1,10 +1,10 @@
 # Acesso remoto com HTTPS automático (Let's Encrypt) usando Caddy na mesma máquina.
 # 1. Aponte o domínio (registro A) para o IP público e libere as portas 80/443 no roteador.
-# 2. Inicie o Mental só em localhost e com proxy headers:  .\scripts\start.ps1 -Remoto
-# 3. Em backend/.env:  SC_ALLOWED_HOSTS=auto,mental.seudominio.com.br  e  SC_COOKIE_SECURE=true
+# 2. Inicie o Constela só em localhost e com proxy headers:  .\scripts\start.ps1 -Remoto
+# 3. Em backend/.env:  SC_ALLOWED_HOSTS=auto,constela.seudominio.com.br  e  SC_COOKIE_SECURE=true
 # 4. caddy run --config deploy/Caddyfile
 
-mental.seudominio.com.br {
+constela.seudominio.com.br {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:8000
 	header {

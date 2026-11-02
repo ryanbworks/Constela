@@ -41,7 +41,7 @@ function AuthGate() {
   if (isLoading) {
     return (
       <div className="min-h-dvh grid place-items-center">
-        <Spinner label="Abrindo o Mental" />
+        <Spinner label="Abrindo o Constela" />
       </div>
     );
   }
@@ -60,7 +60,7 @@ function NotFound() {
   return (
     <div className="max-w-md">
       <h1 className="text-[26px] font-semibold">Página não encontrada</h1>
-      <p className="text-text-2 mt-2">Esse endereço não existe no Mental.</p>
+      <p className="text-text-2 mt-2">Esse endereço não existe no Constela.</p>
       <Link to="/" className="inline-block mt-4 text-gold-fg hover:underline">
         Voltar ao painel
       </Link>

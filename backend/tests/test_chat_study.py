@@ -88,7 +88,9 @@ def test_chat_week_plan_splits_remaining_time(auth_client, fake_ollama):
     subject(auth_client, "Violão")
     act(fake_ollama, kind="study_plan")
     _, answer, _ = send(auth_client, "Monta minha semana de estudos")
-    assert "- Inglês: faltam 3 h" in answer and "Violão" not in answer
+    assert answer.startswith("Sugestão de blocos até domingo:") or answer.startswith("Faltam Inglês 3 h")
+    assert "Violão" not in answer and "Planejar semana" in answer
+    assert auth_client.get("/api/study/blocks").json() == []  # o chat só sugere; confirmar é na tela
 
 
 def test_study_questions_get_study_and_card_facts(auth_client, fake_ollama):

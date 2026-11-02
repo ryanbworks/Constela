@@ -250,7 +250,7 @@ export function ChatPanel({
                 <div role="alert" className="rounded-ctl border border-danger/40 bg-danger-soft px-4 py-3 text-[14.5px]">
                   <p className="font-medium">{ai?.available ? "O modelo de IA não está instalado no servidor." : "A IA está desligada no servidor."}</p>
                   <p className="text-text-2 mt-0.5">
-                    Abra o Ollama no computador do Mental e use{" "}
+                    Abra o Ollama no computador do Constela e use{" "}
                     <Link to="/configuracoes" className="text-gold-fg underline">
                       Configurações → Testar conexão
                     </Link>

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Download, HardDriveDownload, Monitor, Moon, RefreshCw, Smartphone, Sun, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { GoogleCalendarSettings } from "../components/GoogleCalendarSettings";
 import { ConfirmDialog, useToast } from "../components/overlays";
 import { Button, Checkbox, ErrorState, Field, Input, PageHeader, Panel, Select, Spinner } from "../components/ui";
 import { api } from "../lib/api";
@@ -29,6 +30,13 @@ export function SettingsPage() {
       <Appearance />
       <AISection />
       <SemanticSection />
+      <Section
+        id="s-google"
+        title="Google Agenda"
+        description="Opcional. Os blocos de estudo que você planejar viram eventos, e seus compromissos aparecem no Painel e ficam fora do plano."
+      >
+        <GoogleCalendarSettings />
+      </Section>
       <InstallSection />
       <SecuritySection />
       <DataSection />
@@ -169,7 +177,7 @@ function AISection() {
         >
           <fieldset className="sm:col-span-2 grid gap-4 sm:grid-cols-2 rounded-ctl border border-line-soft px-4 pt-2 pb-4">
             <legend className="px-1 text-[14px] font-semibold text-gold-fg">⚡ Boost (opcional, o mais rápido)</legend>
-            <Field label="Endereço do Boost" hint="Ex.: http://127.0.0.1:11434 se o Mental roda no próprio PC. Vazio = sem Boost.">
+            <Field label="Endereço do Boost" hint="Ex.: http://127.0.0.1:11434 se o Constela roda no próprio PC. Vazio = sem Boost.">
               {(id) => <Input id={id} value={draft.boost_url ?? ""} onChange={(e) => set("boost_url", e.target.value || null)} placeholder="http://…:11434" className="tabular" />}
             </Field>
             <Field label="Modelo do Boost" hint={s?.boost_models.length ? "Modelos instalados no Boost." : "Ex.: qwen3.5:9b"}>
@@ -314,7 +322,7 @@ function SemanticSection() {
               <span className={clsx("size-2.5 rounded-full", !enabled ? "bg-text-3" : s.model_installed ? "bg-ok" : "bg-danger")} aria-hidden />
               <p className="flex-1 min-w-0 text-[14.5px]">
                 {!enabled ? (
-                  "Desativada: o Mental usa só a busca por palavras."
+                  "Desativada: o Constela usa só a busca por palavras."
                 ) : s.model_installed ? (
                   <>
                     <span className="tabular">{s.indexed}</span> de <span className="tabular">{s.total}</span> itens indexados com <span className="font-medium">{s.model}</span>
@@ -402,12 +410,12 @@ function InstallSection() {
   }, []);
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   return (
-    <Section id="s-install" title="Instalar como app" description="Adicione o Mental à tela inicial do celular ou ao computador. Ele abre em janela própria, como um aplicativo.">
+    <Section id="s-install" title="Instalar como app" description="Adicione o Constela à tela inicial do celular ou ao computador. Ele abre em janela própria, como um aplicativo.">
       {standalone ? (
-        <p className="text-[15px] text-ok">O Mental já está instalado neste dispositivo.</p>
+        <p className="text-[15px] text-ok">O Constela já está instalado neste dispositivo.</p>
       ) : promptEvent ? (
         <Button variant="primary" onClick={() => promptEvent.prompt()} icon={<Smartphone className="size-4" aria-hidden />}>
-          Instalar o Mental
+          Instalar o Constela
         </Button>
       ) : (
         <ul className="text-[14.5px] text-text-2 flex flex-col gap-1.5 list-disc pl-5 max-w-[65ch]">

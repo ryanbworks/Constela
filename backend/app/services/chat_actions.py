@@ -32,7 +32,7 @@ ACTION_SCHEMA = {
     "required": ["intent"],
 }
 
-ACTION_PROMPT = """Você decide como atender a mensagem atual no Mental, uma memória pessoal.
+ACTION_PROMPT = """Você decide como atender a mensagem atual no Constela, uma memória pessoal.
 Responda apenas JSON conforme o esquema.
 - read: perguntas, consultas, sugestões, cumprimentos, hipóteses e pedidos para NÃO salvar.
   Retorne somente {"intent":"read"}. Uma pergunta sobre um gosto NÃO afirma esse gosto.
@@ -77,7 +77,7 @@ class ChatAction:
     answer: str
     changed: bool = False
     person_ids: tuple[str, ...] = ()
-    # Área do Mental tocada pela ação (people, note, task…) e próximos passos sugeridos.
+    # Área do Constela tocada pela ação (people, note, task…) e próximos passos sugeridos.
     area: str = "people"
     suggestions: list[str] = field(default_factory=list)
 

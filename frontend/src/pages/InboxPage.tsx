@@ -51,7 +51,7 @@ export function InboxPage() {
     <div className="max-w-[860px]">
       <PageHeader
         title="Caixa de entrada"
-        subtitle="Capture agora, decida depois. Compartilhe links e textos de qualquer app do celular para cá (com o Mental instalado como app)."
+        subtitle="Capture agora, decida depois. Compartilhe links e textos de qualquer app do celular para cá (com o Constela instalado como app)."
       />
       <QuickCapture />
       <div role="tablist" aria-label="Itens" className="flex gap-1 border-b border-line-soft mt-6 mb-4">

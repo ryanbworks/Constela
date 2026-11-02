@@ -39,7 +39,7 @@ function describe(status: number, body: unknown): { message: string; code?: stri
       return { message: field ? `${msg} (${field})` : msg };
     }
   }
-  if (status === 0) return { message: "Sem conexão com o servidor. Verifique se o computador do Mental está ligado." };
+  if (status === 0) return { message: "Sem conexão com o servidor. Verifique se o computador do Constela está ligado." };
   if (status >= 500) return { message: "O servidor encontrou um erro. Tente novamente em instantes." };
   return { message: `Erro ${status}` };
 }

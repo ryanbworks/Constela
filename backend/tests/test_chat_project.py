@@ -174,10 +174,10 @@ def test_record_without_people_but_with_action_runs_the_action(auth_client, fake
 
 
 def test_task_links_project_named_in_message(auth_client, fake_ollama):
-    project = auth_client.post("/api/projects", json={"name": "Mental"}).json()
+    project = auth_client.post("/api/projects", json={"name": "Constela"}).json()
     act(fake_ollama, kind="task", title="Terminar relatório", date="sexta")
-    _, answer, _ = send(auth_client, "Preciso terminar o relatório do projeto Mental até sexta")
-    assert "no projeto Mental" in answer
+    _, answer, _ = send(auth_client, "Preciso terminar o relatório do projeto Constela até sexta")
+    assert "no projeto Constela" in answer
     assert auth_client.get("/api/tasks").json()[0]["project"]["id"] == project["id"]
 
 

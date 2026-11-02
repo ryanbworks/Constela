@@ -1,4 +1,4 @@
-"""Perfil "Eu": quem é o dono do Mental (missão, valores, forças, áreas da vida).
+"""Perfil "Eu": quem é o dono do Constela (missão, valores, forças, áreas da vida).
 
 Fica em ``app_settings`` (um único registro). Serve de contexto para a pergunta do
 dia do diário, para as revisões e para perguntas em primeira pessoa no chat.

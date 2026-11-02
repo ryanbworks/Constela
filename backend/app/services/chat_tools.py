@@ -260,11 +260,22 @@ def _study_tool(db: Session, kind: str, data: dict, text: str, today: date) -> T
         if not progress:
             return ToolResult("Nenhuma matéria com meta pendente nesta semana. Defina uma meta semanal em Estudos e eu divido o tempo pelos dias.",
                               changed=False, area="study")
-        days_left = 7 - today.weekday()
-        lines = [f"- {p.subject.name}: faltam {_minutes_label(p.remaining)} (cerca de {_minutes_label(max(5, round(p.remaining / days_left / 5) * 5))} por dia)"
-                 for p in sorted(progress, key=lambda p: -p.remaining)]
-        return ToolResult(f"Para fechar a semana ({days_left} dia(s) restantes):\n\n" + "\n".join(lines),
-                          changed=False, area="study", suggestions=[f"Começa o timer de {progress[0].subject.name.lower()}", "Quanto estudei nesta semana?"])
+        from app.services import google_calendar, study_plan
+
+        connected = google_calendar.is_connected(google_calendar.load(db))
+        busy = google_calendar.busy_intervals(db) if connected else []
+        blocks = study_plan.plan_week(db, busy)
+        weekdays = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
+        if blocks:
+            lines = [f"- {weekdays[b.starts_at.astimezone().weekday()]} {b.starts_at.astimezone():%H:%M}: {b.subject} ({b.minutes} min)" for b in blocks[:12]]
+            where = " Os horários já desviam dos seus compromissos do Google." if connected else ""
+            text_out = (f"Sugestão de blocos até domingo:{where}\n\n" + "\n".join(lines) +
+                        "\n\nPara confirmar ou ajustar, abra **Estudos → Planejar semana**" + (" (aí eles vão para o Google Agenda)." if connected else "."))
+        else:
+            left = ", ".join(f"{p.subject.name} {_minutes_label(p.remaining)}" for p in sorted(progress, key=lambda p: -p.remaining))
+            text_out = f"Faltam {left} nesta semana, mas não achei horário livre nas suas janelas de estudo. Ajuste os horários em Estudos → Planejar semana."
+        return ToolResult(text_out, changed=False, area="study",
+                          suggestions=[f"Começa o timer de {progress[0].subject.name.lower()}", "Quanto estudei nesta semana?"])
 
     subject, question = _subject(db, data, text, create=kind in ("study_log", "study_start"))
     if subject is None:
@@ -346,7 +357,7 @@ def run_tool(db: Session, data: dict, text: str, today: date | None = None) -> T
             found = _match([(p.name, p) for p in projects], data["target"], text)
             project = found[0] if len(found) == 1 else None
         if project is None:
-            # "relatório do projeto Mental": o nome do projeto aparece na própria mensagem.
+            # "relatório do projeto Constela": o nome do projeto aparece na própria mensagem.
             named = [p for p in projects if contains_term(normalize(text), p.name)]
             project = named[0] if len(named) == 1 else None
         db.add(Task(title=title, due_on=due, project_id=project.id if project else None, source="chat"))

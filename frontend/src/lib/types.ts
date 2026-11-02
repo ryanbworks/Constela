@@ -952,3 +952,57 @@ export interface CardGeneration {
   dropped: number;
   ai: AIUsed | null;
 }
+
+// ------------------------------------------------------ blocos e Google Agenda
+export interface StudyBlock {
+  id: string;
+  subject: EntityRef;
+  starts_at: string;
+  ends_at: string;
+  minutes: number;
+  status: "planned" | "done" | "skipped";
+  on_google: boolean;
+}
+
+export interface PlannedBlock {
+  subject_id: string;
+  subject: string;
+  starts_at: string;
+  ends_at: string;
+  minutes: number;
+}
+
+/** Janelas de estudo por dia da semana ("0" = segunda … "6" = domingo), em "HH:MM". */
+export type StudyWindows = Partial<Record<"0" | "1" | "2" | "3" | "4" | "5" | "6", [string, string][]>>;
+
+export interface StudyPlan {
+  blocks: PlannedBlock[];
+  calendar_considered: boolean;
+  calendar_fetched_at: string | null;
+  windows: StudyWindows;
+  summary: string;
+}
+
+export interface GoogleStatus {
+  configured: boolean;
+  connected: boolean;
+  account: string | null;
+  calendar_id: string | null;
+  last_sync_at: string | null;
+  last_error: string | null;
+  client_id: string | null;
+  redirect_uri: string;
+}
+
+export interface CalendarEvent {
+  id: string | null;
+  summary: string;
+  start: string;
+  end: string;
+  all_day: boolean;
+}
+
+export interface CalendarEvents {
+  fetched_at: string | null;
+  events: CalendarEvent[];
+}

@@ -66,7 +66,7 @@ export function LoginPage({ status }: { status: AuthStatus }) {
             ))}
           </svg>
           <div>
-            <h1 className="text-[34px] font-semibold leading-none">Mental</h1>
+            <h1 className="text-[34px] font-semibold leading-none">Constela</h1>
             <p className="text-text-2 mt-2">
               {setup ? "Crie a conta do dono deste Segundo Cérebro. Só você terá acesso." : "Seu segundo cérebro. Entre para continuar."}
             </p>
@@ -106,7 +106,7 @@ export function LoginPage({ status }: { status: AuthStatus }) {
             </Field>
           )}
           {setup && status.setup_code_required && (
-            <Field label="Código de configuração" hint="Aparece no terminal do computador onde o Mental está rodando.">
+            <Field label="Código de configuração" hint="Aparece no terminal do computador onde o Constela está rodando.">
               {(id) => <Input id={id} value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" className="tabular tracking-[0.3em]" required />}
             </Field>
           )}

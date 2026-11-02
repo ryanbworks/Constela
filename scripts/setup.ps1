@@ -1,4 +1,4 @@
-# Instala tudo o que o Mental precisa no Windows: ambiente Python, dependências e build do frontend.
+# Instala tudo o que o Constela precisa no Windows: ambiente Python, dependências e build do frontend.
 # Uso:  powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 
 $ErrorActionPreference = "Stop"
@@ -50,7 +50,7 @@ if (Get-Command ollama -ErrorAction SilentlyContinue) {
 } else {
     Write-Host "Ollama não está instalado. Baixe em https://ollama.com/download/windows e depois rode:" -ForegroundColor Yellow
     Write-Host "    ollama pull qwen3:4b" -ForegroundColor Yellow
-    Write-Host "O Mental funciona sem a IA; os recursos de IA ficam desativados até o Ollama responder."
+    Write-Host "O Constela funciona sem a IA; os recursos de IA ficam desativados até o Ollama responder."
 }
 
 Write-Host "`nPronto! Para iniciar:  powershell -ExecutionPolicy Bypass -File scripts\start.ps1" -ForegroundColor Green

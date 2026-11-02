@@ -12,7 +12,7 @@ Como funciona:
    (normalizada, em cache até o índice mudar) e ordena por similaridade de cosseno.
 
 Nada aqui é obrigatório: sem o modelo de embeddings instalado, ``search`` devolve uma
-lista vazia e o Mental continua usando apenas a busca por palavras-chave.
+lista vazia e o Constela continua usando apenas a busca por palavras-chave.
 """
 
 from __future__ import annotations

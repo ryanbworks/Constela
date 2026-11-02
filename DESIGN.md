@@ -1,5 +1,5 @@
 ---
-name: Mental
+name: Constela
 description: Segundo Cérebro. A private catalogue of the people in one life, drawn as a star atlas.
 colors:
   ground: "#0f1a33"
@@ -156,13 +156,13 @@ components:
     padding: "1px 6px"
 ---
 
-# Design System: Mental
+# Design System: Constela
 
 ## Overview
 
 **Creative North Star: "Carta Celeste"**
 
-Mental is a planetarium star atlas of one person's social world. Every person is a star whose magnitude is how much is known about them (memory count), categories are constellations, and relationship types are spectral colours. The night edition (default) is a midnight-blue enamel ground with porcelain star-white text and a faint coordinate graticule; the printed edition (light) is atlas paper with ink-black stars and a blue graticule. Both editions are driven by the same custom properties swapped on `data-theme`, so every rule below applies to both.
+Constela is a planetarium star atlas of one person's social world. Every person is a star whose magnitude is how much is known about them (memory count), categories are constellations, and relationship types are spectral colours. The night edition (default) is a midnight-blue enamel ground with porcelain star-white text and a faint coordinate graticule; the printed edition (light) is atlas paper with ink-black stars and a blue graticule. Both editions are driven by the same custom properties swapped on `data-theme`, so every rule below applies to both.
 
 The interface is an operating tool, not a showpiece: dense, time-ordered, legible at 360px. The atlas world lives in a few load-bearing devices (magnitude dots wherever a person appears, the graticule on chart surfaces only, mono catalogue labels and fact codes, dashed stamps for unconfirmed status) while the chrome stays quiet: tonal navy layers, hairline borders, one gold action colour. The direction explicitly refuses the category default of a flat dark app with one violet accent and a glowing node graph: stars are crisp dots, never halos.
 
@@ -247,7 +247,7 @@ The graticule is a 96px square grid of 1px lines in `grid`, appearing only on ch
 
 ## Elevation & Depth
 
-Mental is flat and tonal. Depth at rest comes from stepping navy lightness (rail darker than ground, surfaces lighter) and hairline borders. A single shadow exists and is reserved for things that float above the page; translucent chrome (top bar, bottom bar, map panels) adds a light backdrop blur.
+Constela is flat and tonal. Depth at rest comes from stepping navy lightness (rail darker than ground, surfaces lighter) and hairline borders. A single shadow exists and is reserved for things that float above the page; translucent chrome (top bar, bottom bar, map panels) adds a light backdrop blur.
 
 ### Shadow Vocabulary
 - **Float** (`box-shadow: 0 18px 40px -18px rgba(2, 6, 18, 0.75)`; print edition `0 18px 40px -20px rgba(17, 26, 46, 0.35)`): dialogs, confirm dialogs, toasts, map popovers and focus card, map controls, the mobile capture button.
