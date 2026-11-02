@@ -376,12 +376,45 @@ export interface ChatFact {
   person_ids: string[];
 }
 
+export type AIKind = "boost" | "normal";
+
+/** Qual IA atendeu a resposta e quanto tempo levou. */
+export interface ChatMeta {
+  ai: AIKind;
+  label: string;
+  model: string;
+  /** chat = conversa curta; query = consulta aos registros; action = registro/ação. */
+  path: "chat" | "query" | "action";
+  total_ms: number;
+  first_token_ms?: number | null;
+  load_ms?: number | null;
+  tokens?: number | null;
+  tokens_per_s?: number | null;
+  suggestions?: string[];
+}
+
+export interface ChatAI {
+  kind: AIKind;
+  label: string;
+  model: string;
+  loaded: boolean | null;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
   context: ChatFact[] | null;
+  meta?: ChatMeta | null;
   created_at: string;
+}
+
+export interface AIWarmup {
+  ai: AIKind | null;
+  model: string | null;
+  loaded: boolean;
+  loading: boolean;
+  error: string | null;
 }
 
 export interface Conversation {

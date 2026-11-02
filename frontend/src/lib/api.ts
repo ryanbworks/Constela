@@ -95,10 +95,16 @@ export function qs(params: Record<string, string | number | boolean | null | und
 }
 
 export interface StreamHandlers {
-  onStatus?: (data: { message: string }) => void;
+  onStatus?: (data: { message: string; detail?: string }) => void;
   onMeta?: (data: { conversation_id: string; facts: import("./types").ChatFact[] }) => void;
+  onAI?: (data: import("./types").ChatAI) => void;
   onToken?: (text: string) => void;
-  onDone?: (data: { message_id: string | null; data_changed?: boolean }) => void;
+  onDone?: (data: {
+    message_id: string | null;
+    data_changed?: boolean;
+    meta?: import("./types").ChatMeta | null;
+    suggestions?: string[];
+  }) => void;
   onError?: (error: { code?: string; message: string }) => void;
 }
 
@@ -151,6 +157,7 @@ export async function streamChat(body: unknown, handlers: StreamHandlers, signal
         const parsed = JSON.parse(data);
         if (event === "meta") handlers.onMeta?.(parsed);
         else if (event === "status") handlers.onStatus?.(parsed);
+        else if (event === "ai") handlers.onAI?.(parsed);
         else if (event === "token") handlers.onToken?.(parsed.t);
         else if (event === "done") handlers.onDone?.(parsed);
         else if (event === "error") handlers.onError?.(parsed);

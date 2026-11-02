@@ -209,3 +209,11 @@ export function formatPeriod(period: "week" | "month", start: string, end: strin
   const left = sameMonth ? String(a.getDate()).padStart(2, "0") : formatDay(start, false);
   return `${left}–${formatDay(end, false)} ${b.getFullYear()}`;
 }
+
+/** Duração curta em português: "0,4s", "12s", "1min 05s". */
+export function formatDuration(ms: number): string {
+  if (ms < 10_000) return `${(Math.max(ms, 0) / 1000).toFixed(1).replace(".", ",")}s`;
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  return `${Math.floor(seconds / 60)}min ${String(seconds % 60).padStart(2, "0")}s`;
+}

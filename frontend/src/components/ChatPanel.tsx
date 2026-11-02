@@ -1,13 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ChevronRight, History, Plus, Send, Square, Trash2, X } from "lucide-react";
+import { ChevronRight, Cpu, History, Plus, Send, Sparkles, Square, Trash2, X, Zap } from "lucide-react";
 import { Popover } from "radix-ui";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, streamChat } from "../lib/api";
-import { relativeTime } from "../lib/format";
-import { keys, useAIStatus, useConversation, useConversations, useInvalidateData, usePerson } from "../lib/hooks";
-import type { ChatFact, ChatMessage, SaveMode } from "../lib/types";
+import { formatDuration, relativeTime } from "../lib/format";
+import { keys, useAIStatus, useChatSuggestions, useConversation, useConversations, useInvalidateData, usePerson } from "../lib/hooks";
+import type { AIKind, AIWarmup, ChatAI, ChatFact, ChatMessage, ChatMeta, SaveMode } from "../lib/types";
 import { Button, IconButton, Select, Spinner } from "./ui";
 import { AIProgress } from "./AIProgress";
 
@@ -18,7 +18,12 @@ interface LiveMessage {
   error?: string;
   streaming?: boolean;
   status?: string;
+  detail?: string;
   stopped?: boolean;
+  /** Qual IA está atendendo (chega antes do texto). */
+  ai?: ChatAI;
+  /** Qual IA respondeu, tempos e próximas sugestões (chega no fim). */
+  meta?: ChatMeta | null;
 }
 
 export function ChatPanel({
@@ -52,15 +57,38 @@ export function ChatPanel({
   const { data: person } = usePerson(personId);
   const { data: conversation, isLoading: loadingConversation } = useConversation(conversationId);
   const { data: ai } = useAIStatus();
+  const { data: suggested } = useChatSuggestions(personId);
   const streaming = messages.some((m) => m.streaming);
   const aiOff = Boolean(ai && !ai.ready);
+  const [warm, setWarm] = useState<AIWarmup | null>(null);
+
+  // Começa a carregar o modelo assim que o chat abre: quando a mensagem sair, a IA já está pronta.
+  useEffect(() => {
+    let alive = true;
+    let timer: number | undefined;
+    let tries = 0;
+    const check = () => {
+      api.post<AIWarmup>("/ai/warmup")
+        .then((result) => {
+          if (!alive) return;
+          setWarm(result);
+          if (result.loading && tries++ < 45) timer = window.setTimeout(check, 4000);
+        })
+        .catch(() => {});
+    };
+    check();
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   // Carrega o histórico ao abrir uma conversa existente.
   const loadedRef = useRef<string | null>(null);
   useEffect(() => {
     if (conversation && loadedRef.current !== conversation.id && !streaming) {
       loadedRef.current = conversation.id;
-      setMessages(conversation.messages.map((m: ChatMessage) => ({ role: m.role, content: m.content, facts: m.context })));
+      setMessages(conversation.messages.map((m: ChatMessage) => ({ role: m.role, content: m.content, facts: m.context, meta: m.meta })));
       setPersonId(conversation.entity_id ?? undefined);
     }
   }, [conversation, streaming]);
@@ -102,7 +130,11 @@ export function ChatPanel({
     await streamChat(
       { message, conversation_id: conversationId, person_id: conversationId ? undefined : personId, save_mode: saveMode },
       {
-        onStatus: ({ message: status }) => patchLast((m) => ({ ...m, status })),
+        onStatus: ({ message: status, detail }) => patchLast((m) => ({ ...m, status, detail })),
+        onAI: (info) => {
+          patchLast((m) => ({ ...m, ai: info }));
+          setWarm({ ai: info.kind, model: info.model, loaded: info.loaded !== false, loading: info.loaded === false, error: null });
+        },
         onMeta: ({ conversation_id, facts }) => {
           if (abortRef.current !== controller) return;
           if (conversation_id !== conversationId) {
@@ -113,8 +145,9 @@ export function ChatPanel({
           patchLast((m) => ({ ...m, facts }));
         },
         onToken: (t) => patchLast((m) => ({ ...m, content: m.content + t })),
-        onDone: ({ data_changed }) => {
-          patchLast((m) => ({ ...m, streaming: false }));
+        onDone: ({ data_changed, meta }) => {
+          patchLast((m) => ({ ...m, streaming: false, meta: meta ?? null }));
+          if (meta) setWarm({ ai: meta.ai, model: meta.model, loaded: true, loading: false, error: null });
           if (data_changed) void invalidateData();
         },
         onError: (e) => patchLast((m) => ({ ...m, streaming: false, error: e.message })),
@@ -144,18 +177,26 @@ export function ChatPanel({
     selectConversation(null);
   };
 
-  const suggestions = person
-    ? [`O que eu sei sobre ${person.name}?`, `Do que ${person.name} não gosta?`, `Me recomenda um presente para ${person.name} de até R$ 100`]
-    : ["Quem faz aniversário nos próximos dias?", "Quem gosta de café?", "O que aconteceu na última semana?"];
+  // Sugestões vêm do servidor (aniversários, prazos, hábitos, decisões…); as fixas só cobrem a espera.
+  const suggestions = suggested?.length
+    ? suggested
+    : person
+      ? [`O que eu sei sobre ${person.name}?`, `Me recomenda um presente para ${person.name}`]
+      : ["O que pede minha atenção hoje?", "Anota uma ideia que eu tive"];
 
   return (
     <div className="flex flex-col min-h-0 h-full">
       <div className="flex items-center gap-2 px-4 h-14 shrink-0 border-b border-line-soft">
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold text-[15.5px]">{conversation?.title ?? (person ? `Sobre ${person.name}` : "Nova conversa")}</p>
-          {person && (
-            <p className="truncate text-[12.5px] text-text-3">
-              Foco: <Link to={`/pessoas/${person.id}`} className="text-text-2 hover:underline">{person.name}</Link>
+          {(person || warm?.ai) && (
+            <p className="flex min-w-0 items-center gap-2 text-[12.5px] text-text-3">
+              {person && (
+                <span className="truncate">
+                  Foco: <Link to={`/pessoas/${person.id}`} className="text-text-2 hover:underline">{person.name}</Link>
+                </span>
+              )}
+              {warm?.ai && warm.model && <WarmBadge kind={warm.ai} model={warm.model} loading={warm.loading} />}
             </p>
           )}
         </div>
@@ -217,13 +258,7 @@ export function ChatPanel({
                   </p>
                 </div>
               )}
-              <div className="flex flex-col items-start gap-2">
-                {suggestions.map((s) => (
-                  <button key={s} type="button" disabled={aiOff} onClick={() => send(s)} className="rounded-ctl border border-line px-3 py-2 text-left text-[14.5px] text-text-2 hover:text-text hover:border-text-3 disabled:opacity-50 disabled:pointer-events-none">
-                    {s}
-                  </button>
-                ))}
-              </div>
+              <SuggestionChips items={suggestions} disabled={aiOff} onPick={send} />
             </div>
           )}
           <ol className="flex flex-col gap-4">
@@ -238,10 +273,12 @@ export function ChatPanel({
                       <div className={m.content ? "mt-3" : undefined}>
                         <AIProgress
                           label={m.content ? "A IA está escrevendo…" : m.status ?? "Aguardando a IA…"}
-                          hint={m.content ? undefined : "Sua mensagem foi enviada. Você pode interromper a resposta pelo botão abaixo."}
+                          hint={m.content ? undefined : m.detail ?? "Sua mensagem foi enviada. Você pode interromper a resposta pelo botão abaixo."}
+                          source={m.ai ? <AIName kind={m.ai.kind} label={m.ai.label} model={m.ai.model} /> : undefined}
                         />
                       </div>
                     )}
+                    {!m.streaming && m.meta && <AnswerMeta meta={m.meta} />}
                     {m.stopped && <p role="status" className="mt-2 text-text-3 text-[14px]">Você interrompeu a resposta.</p>}
                     {m.error && <p role="alert" className="mt-1 text-danger text-[14px]">{m.error}</p>}
                     {!m.streaming && m.facts && m.facts.length > 1 && (
@@ -259,6 +296,9 @@ export function ChatPanel({
                         </ul>
                       </details>
                     )}
+                    {i === messages.length - 1 && !m.streaming && !m.error && !m.stopped && m.meta?.suggestions?.length ? (
+                      <SuggestionChips items={m.meta.suggestions} disabled={aiOff} onPick={send} className="mt-3" />
+                    ) : null}
                   </div>
                 )}
               </li>
@@ -303,6 +343,77 @@ export function ChatPanel({
           </IconButton>
         )}
       </form>
+    </div>
+  );
+}
+
+// ------------------------------------------------- qual IA, tempos e sugestões
+const AI_ICON: Record<AIKind, typeof Zap> = { boost: Zap, normal: Cpu };
+
+function AIName({ kind, label, model }: { kind: AIKind; label: string; model: string }) {
+  const Icon = AI_ICON[kind];
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1">
+      <Icon className={clsx("size-3.5 shrink-0", kind === "boost" ? "text-gold-fg" : "text-text-3")} aria-hidden />
+      <span className="shrink-0">{label}</span>
+      <span aria-hidden="true">·</span>
+      <span className="truncate font-mono text-[11.5px]">{model}</span>
+    </span>
+  );
+}
+
+/** Cabeçalho: qual IA vai atender e se o modelo ainda está sendo carregado. */
+function WarmBadge({ kind, model, loading }: { kind: AIKind; model: string; loading: boolean }) {
+  const label = kind === "boost" ? "Boost" : "IA Normal";
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5" title={loading ? "Carregando o modelo na memória" : "Modelo pronto"}>
+      <span
+        aria-hidden="true"
+        className={clsx("size-1.5 shrink-0 rounded-full", loading ? "bg-gold-fg animate-pulse motion-reduce:animate-none" : "bg-ok")}
+      />
+      <AIName kind={kind} label={label} model={model} />
+      {loading && <span className="shrink-0">carregando…</span>}
+    </span>
+  );
+}
+
+/** Rodapé da resposta: quem respondeu, quanto tempo levou e a velocidade. */
+function AnswerMeta({ meta }: { meta: ChatMeta }) {
+  const details: string[] = [formatDuration(meta.total_ms)];
+  if (meta.first_token_ms != null && meta.path !== "action" && meta.total_ms - meta.first_token_ms > 500) {
+    details.push(`1ª palavra em ${formatDuration(meta.first_token_ms)}`);
+  }
+  if (meta.tokens_per_s) details.push(`${String(meta.tokens_per_s).replace(".", ",")} tok/s`);
+  if (meta.load_ms && meta.load_ms >= 1000) details.push(`carregou o modelo em ${formatDuration(meta.load_ms)}`);
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12.5px] text-text-3">
+      <span className="sr-only">Respondido por</span>
+      <AIName kind={meta.ai} label={meta.label} model={meta.model} />
+      {details.map((d) => (
+        <span key={d} className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true">·</span>
+          <span className="tabular-nums">{d}</span>
+        </span>
+      ))}
+    </p>
+  );
+}
+
+function SuggestionChips({ items, onPick, disabled, className }: { items: string[]; onPick: (text: string) => void; disabled?: boolean; className?: string }) {
+  return (
+    <div className={clsx("flex flex-col items-start gap-2", className)}>
+      {items.map((s) => (
+        <button
+          key={s}
+          type="button"
+          disabled={disabled}
+          onClick={() => onPick(s)}
+          className="inline-flex items-start gap-2 rounded-ctl border border-line px-3 py-2 text-left text-[14.5px] text-text-2 hover:text-text hover:border-text-3 disabled:opacity-50 disabled:pointer-events-none"
+        >
+          <Sparkles className="mt-[3px] size-3.5 shrink-0 text-gold-fg" aria-hidden />
+          {s}
+        </button>
+      ))}
     </div>
   );
 }

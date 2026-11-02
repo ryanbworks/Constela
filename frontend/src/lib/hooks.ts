@@ -98,6 +98,7 @@ export const keys = {
   goal: (id: string) => ["goal", id] as const,
   habits: (params?: object) => ["habits", params ?? {}] as const,
   reconnect: ["reconnect"] as const,
+  chatSuggestions: (personId?: string) => ["chat-suggestions", personId ?? ""] as const,
 };
 
 export function useAuthStatus() {
@@ -209,6 +210,16 @@ export function useAIStatus() {
     queryFn: () => api.get<AIStatus>("/ai/status"),
     staleTime: 30_000,
     refetchOnWindowFocus: false,
+  });
+}
+
+/** Sugestões para começar a conversa, tiradas do que pede atenção nos seus dados. */
+export function useChatSuggestions(personId?: string) {
+  return useQuery({
+    queryKey: keys.chatSuggestions(personId),
+    queryFn: () => api.get<{ suggestions: string[] }>(`/ai/suggestions${personId ? `?person_id=${personId}` : ""}`),
+    select: (data) => data.suggestions,
+    staleTime: 60_000,
   });
 }
 
@@ -422,7 +433,7 @@ export function useToday() {
 export function useInvalidateData() {
   const client = useQueryClient();
   return () => {
-    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self", "inbox", "inbox-count", "projects", "project", "tasks", "goals", "goal", "habits", "reconnect", "decisions", "decision", "reviews", "review", "review-preview", "today"];
+    const roots = ["dashboard", "people", "person", "categories", "memories", "memory", "timeline", "graph", "conflicts", "relationships", "search", "extractions", "related", "semantic-search", "notes", "note", "note-tags", "backlinks", "lookup", "journal", "journal-entry", "journal-stats", "self", "inbox", "inbox-count", "projects", "project", "tasks", "goals", "goal", "habits", "reconnect", "decisions", "decision", "reviews", "review", "review-preview", "today", "chat-suggestions"];
     return Promise.all(roots.map((root) => client.invalidateQueries({ queryKey: [root] })));
   };
 }

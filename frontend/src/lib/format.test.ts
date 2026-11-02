@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addToDay, daysUntilLabel, formatAge, formatBirth, formatDay, formatPeriod, initials, magnitude, starSize } from "./format";
+import { addToDay, daysUntilLabel, formatAge, formatBirth, formatDay, formatDuration, formatPeriod, initials, magnitude, starSize } from "./format";
 
 describe("magnitude", () => {
   it("é menor (mais brilhante) quanto mais memórias", () => {
@@ -59,5 +59,14 @@ describe("datas de revisão", () => {
     expect(formatPeriod("week", "2026-11-02", "2026-11-08")).toBe("02–08 nov 2026");
     expect(formatPeriod("week", "2026-10-26", "2026-11-01")).toBe("26 out–01 nov 2026");
     expect(formatPeriod("month", "2026-11-01", "2026-11-30")).toBe("novembro de 2026");
+  });
+});
+
+describe("formatDuration", () => {
+  it("mostra décimos abaixo de 10 segundos e minutos acima de 60", () => {
+    expect(formatDuration(420)).toBe("0,4s");
+    expect(formatDuration(3_450)).toBe("3,5s");
+    expect(formatDuration(41_200)).toBe("41s");
+    expect(formatDuration(65_000)).toBe("1min 05s");
   });
 });

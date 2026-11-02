@@ -1,8 +1,8 @@
 import { LoaderCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 /** Feedback real de espera: mede o tempo decorrido, sem estimar uma porcentagem. */
-export function AIProgress({ label, hint }: { label: string; hint?: string }) {
+export function AIProgress({ label, hint, source }: { label: string; hint?: string; source?: ReactNode }) {
   const [startedAt] = useState(() => Date.now());
   const [seconds, setSeconds] = useState(0);
 
@@ -19,6 +19,7 @@ export function AIProgress({ label, hint }: { label: string; hint?: string }) {
         <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin text-gold-fg motion-reduce:animate-none" aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="font-medium text-text">{label}</p>
+          {source && <div className="mt-0.5 text-[12.5px] text-text-3">{source}</div>}
           {hint && <p className="mt-1 text-text-2 leading-relaxed">{hint}</p>}
           {seconds >= 30 && (
             <p className="mt-1 text-text-2 leading-relaxed">Ainda aguardando a IA. O processamento pode levar alguns minutos.</p>

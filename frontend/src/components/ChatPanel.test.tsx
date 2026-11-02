@@ -80,3 +80,33 @@ it("interromper a resposta encerra o indicador e mostra o que aconteceu", async 
   expect(screen.getByRole("status").textContent).toBe("Você interrompeu a resposta.");
   expect(screen.getByRole("button", { name: "Enviar" })).toBeTruthy();
 });
+
+it("mostra qual IA está atendendo, o tempo da resposta e sugestões para continuar", async () => {
+  let handlers!: StreamHandlers;
+  let finish!: () => void;
+  mocks.stream.mockImplementation((_body, received) => {
+    handlers = received;
+    return new Promise<void>((resolve) => { finish = resolve; });
+  });
+  openChat();
+  act(() => handlers.onAI?.({ kind: "boost", label: "Boost", model: "qwen3.5:9b-texto", loaded: false }));
+  act(() => handlers.onStatus?.({ message: "Carregando qwen3.5:9b-texto no Boost…", detail: "O modelo estava parado." }));
+  const status = screen.getByRole("status").textContent ?? "";
+  expect(status).toContain("Carregando qwen3.5:9b-texto no Boost");
+  expect(status).toContain("Boost");
+  expect(status).toContain("O modelo estava parado.");
+  act(() => handlers.onToken?.("Oi! Quer anotar algo?"));
+  await act(async () => {
+    handlers.onDone?.({
+      message_id: "m1",
+      data_changed: false,
+      meta: { ai: "boost", label: "Boost", model: "qwen3.5:9b-texto", path: "chat", total_ms: 3400, first_token_ms: 300, load_ms: 14000, tokens: 40, tokens_per_s: 33.2, suggestions: ["Anota uma ideia que eu tive"] },
+    });
+    finish();
+  });
+  expect(screen.getByText("3,4s")).toBeTruthy();
+  expect(screen.getByText("33,2 tok/s")).toBeTruthy();
+  expect(screen.getByText("carregou o modelo em 14s")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Anota uma ideia que eu tive" }));
+  expect(mocks.stream.mock.calls[1][0].message).toBe("Anota uma ideia que eu tive");
+});
