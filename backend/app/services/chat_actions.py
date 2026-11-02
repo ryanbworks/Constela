@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,19 +13,21 @@ from app.models import Extraction, Person
 from app.schemas.ai import Proposal
 from app.services.ai_context import sanitize
 from app.services.ai_settings import AISettings
+from app.services.chat_tools import ACT_PROMPT, ACT_SCHEMA, TOOL_KINDS, run_tool, tool_context
 from app.services.extraction import EXTRACTION_PROMPT, EXTRACTION_SCHEMA, _grounded, apply_proposal, build_proposal
-from app.services.ollama import AIError, get_client
+from app.services.ollama import AIError, OllamaClient, get_client
 from app.services.recording import should_save_memory
 from app.services.text import contains_term, normalize
 
 ACTION_SCHEMA = {
     "type": "object",
     "properties": {
-        "intent": {"type": "string", "enum": ["read", "record", "clarify", "unsupported"]},
+        "intent": {"type": "string", "enum": ["read", "record", "act", "clarify", "unsupported"]},
         "question": {"type": "string"},
         "use_pending": {"type": "boolean"},
         "destination": {"type": "string", "enum": ["profile", "memory"]},
         "extraction": EXTRACTION_SCHEMA,
+        "act": ACT_SCHEMA,
     },
     "required": ["intent"],
 }
@@ -47,7 +49,7 @@ Responda apenas JSON conforme o esquema.
   observação como interpretação em other_facts. Não transforme a impressão em fato.
 - Duas pessoas em foco permitem resolver "elas/os dois/ambas". Não deduza amizade ou
   romance só por serem mencionadas juntas; registre a relação que o usuário descreveu.
-- clarify: falta o nome da pessoa e não há uma única pessoa em foco, ou falta informação
+""" + ACT_PROMPT + """- clarify: falta o nome da pessoa e não há uma única pessoa em foco, ou falta informação
   para entender o registro. Em question faça uma pergunta curta em português.
 - unsupported: pedido para apagar dados ou substituir informações existentes.
   O registro pode adicionar fatos; contradições serão separadas para revisão.
@@ -75,6 +77,9 @@ class ChatAction:
     answer: str
     changed: bool = False
     person_ids: tuple[str, ...] = ()
+    # Área do Mental tocada pela ação (people, note, task…) e próximos passos sugeridos.
+    area: str = "people"
+    suggestions: list[str] = field(default_factory=list)
 
 
 def _pending_question(proposal: dict) -> str:
@@ -159,7 +164,7 @@ def _resolve_pending(db: Session, conversation_id: str, text: str, save_mode: st
 
 async def run_chat_action(
     db: Session, settings: AISettings, conversation_id: str, text: str, focus_ids: list[str],
-    save_mode: str = "profile",
+    save_mode: str = "profile", client: OllamaClient | None = None,
 ) -> ChatAction | None:
     resolved = _resolve_pending(db, conversation_id, text, save_mode)
     if resolved:
@@ -173,20 +178,35 @@ async def run_chat_action(
     messages = [
         {"role": "system", "content": ACTION_PROMPT},
         {"role": "user", "content": f"<foco>{sanitize(json.dumps(names, ensure_ascii=False))}</foco>\n"
+         f"{sanitize(tool_context(db))}\n"
          f"Modo de registro: {save_mode}\n<anotacao>{sanitize(text)}</anotacao>{detail}"},
     ]
-    raw = await get_client(settings).chat(messages, fmt=ACTION_SCHEMA)
+    raw = await (client or get_client(settings)).chat(messages, fmt=ACTION_SCHEMA)
     try:
         data = json.loads(raw)
     except (ValueError, TypeError) as exc:
         raise AIError("Não consegui interpretar a mensagem. Nenhuma informação foi salva; tente reformular.") from exc
-    if not isinstance(data, dict) or data.get("intent") not in ("read", "record", "clarify", "unsupported"):
+    if not isinstance(data, dict) or data.get("intent") not in ("read", "record", "act", "clarify", "unsupported"):
         raise AIError("A IA não devolveu uma ação válida. Nenhuma informação foi salva.")
     intent = data["intent"]
+    act = data.get("act")
+    extracted = data.get("extraction")
+    if intent == "record" and isinstance(act, dict) and act.get("kind") in TOOL_KINDS and not (
+        isinstance(extracted, dict) and extracted.get("people")
+    ):
+        # O modelo às vezes marca "record" mas descreve uma ação sem nenhuma pessoa
+        # ("minha meta é correr 10 km"): vale a ação.
+        intent = "act"
     if intent == "read":
         return None
     if intent == "unsupported":
-        return ChatAction("Posso cadastrar pessoas e adicionar memórias por aqui. Para excluir dados ou resolver contradições, use o perfil ou Revisar.")
+        return ChatAction("Por aqui eu cadastro pessoas e memórias, crio notas, tarefas, metas, projetos e decisões, "
+                          "escrevo no diário e marco hábitos. Para excluir dados ou resolver contradições, use a tela do item ou Revisar.")
+    if intent == "act":
+        if not isinstance(act, dict) or act.get("kind") not in TOOL_KINDS:
+            raise AIError("A IA não indicou o que criar. Nenhuma informação foi salva; tente reformular.")
+        result = run_tool(db, act, text)
+        return ChatAction(result.answer, changed=result.changed, area=result.area or "people", suggestions=result.suggestions)
     source_text = text
     uses_pending = bool(pending and pending.result.get("chat_needs_detail") and data.get("use_pending") is True)
     if uses_pending:

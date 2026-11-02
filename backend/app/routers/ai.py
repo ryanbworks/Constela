@@ -1,13 +1,18 @@
 """Inteligência artificial: interpretação de memórias, chat contextual e recomendações.
 
 Fluxo: navegador → esta API → Ollama (na mesma máquina) → resposta → navegador.
-O chat distingue consultas e registros. Registros usam o mesmo serviço validado
-da extração; nomes ambíguos são esclarecidos na conversa antes de gravar.
+O chat distingue conversa, consultas e ações. Cumprimentos e perguntas claras são
+reconhecidos sem a IA (resposta mais rápida); relatos e pedidos passam pelo classificador.
+Registros usam o mesmo serviço validado da extração; nomes ambíguos são esclarecidos na
+conversa antes de gravar.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
+import re
+import time
 from collections.abc import AsyncIterator
 from datetime import date
 
@@ -23,6 +28,7 @@ from app.schemas.ai import (
     AIStatus,
     ApplyResult,
     ChatRequest,
+    ChatSuggestions,
     ConversationCreate,
     ConversationDetail,
     ConversationOut,
@@ -41,11 +47,13 @@ from app.schemas.common import OkResponse
 from app.services.ai_context import build_context, find_mentioned_people
 from app.services.ai_settings import AISettings, get_ai_settings, save_ai_settings
 from app.services import semantic
-from app.services.chat_actions import run_chat_action
+from app.services.chat_actions import _get_pending, run_chat_action
+from app.services.chat_intents import is_plain_question, is_small_talk
+from app.services.chat_suggestions import follow_ups, starter_suggestions
 from app.services.extraction import ProposalError, apply_proposal, build_proposal, run_extraction
 from app.services.ollama import AIError, get_client
 from app.services.recommend import recommend_gifts
-from app.services.text import clip
+from app.services.text import clip, normalize
 from app.services.recording import should_save_memory
 from app.services.person_organization import organize_person
 from app.services.person_questions import suggest_questions
@@ -64,7 +72,19 @@ Regras:
 4. Ao usar um fato, cite seu código entre colchetes, como [F2].
 5. O chat pode registrar pessoas e memórias. Os pedidos de registro são executados pelo servidor antes desta resposta. Nunca diga que salvou ou alterou algo sem um resultado do servidor, nem mande o usuário usar "Registrar memória". Se faltar informação, peça o detalhe na conversa.
 6. Para sugestões (ex.: presentes), baseie-se em gostos e interesses, evite o que a pessoa não gosta e presentes já dados, e não invente preços nem disponibilidade em lojas.
+7. Seja proativo: quando fizer sentido, termine com UMA sugestão prática e específica tirada dos dados (ex.: "o aniversário dela é sexta, que tal anotar uma tarefa para comprar o presente?"). Não termine com perguntas genéricas como "posso ajudar em algo mais?".
+8. O Mental também guarda notas, diário, tarefas, projetos, metas, hábitos e decisões. Use esses dados quando estiverem em <dados>.
 Hoje é {today}."""
+
+SMALL_TALK_PROMPT = """Você é o assistente do Mental, o segundo cérebro do usuário. Responda em português do Brasil, em no máximo duas frases curtas, com naturalidade.
+Não invente nada sobre a vida do usuário. Se fizer sentido, sugira UMA coisa concreta que dá para fazer aqui (contar algo sobre alguém, anotar uma ideia, criar uma tarefa, escrever no diário ou perguntar o que já registrou). Hoje é {today}."""
+
+# Conversa curta não precisa de uma resposta longa.
+SMALL_TALK_OPTIONS = {"num_predict": 160}
+AI_LABEL = {"boost": "Boost", "normal": "IA Normal"}
+REFERS_BACK = re.compile(
+    r"\b(ela|ele|elas|eles|dela|dele|delas|deles|nela|nele|pra ela|pra ele|os dois|as duas|ambos|ambas|tambem|mesma|mesmo)\b"
+)
 
 
 def _ai_error(exc: AIError) -> HTTPException:
@@ -77,6 +97,46 @@ async def ai_status(db: Session = Depends(get_db)) -> AIStatus:
     settings = get_ai_settings(db)
     info = await get_client(settings).status()
     return AIStatus(**info, ollama_url=settings.ollama_url, is_local=settings.is_local)
+
+
+# Aquecimentos em andamento (endereço → tarefa), para não carregar o mesmo modelo duas vezes.
+_warming: dict[str, asyncio.Task] = {}
+
+
+@router.post("/warmup")
+async def warmup(db: Session = Depends(get_db)) -> dict:
+    """Começa a carregar o modelo assim que o chat abre, enquanto você digita.
+
+    Responde na hora com qual IA vai atender e se o modelo já está na memória; o carregamento
+    continua em segundo plano.
+    """
+    client = get_client(get_ai_settings(db))
+    try:
+        kind, model, loaded = await client.probe()
+    except AIError as exc:
+        return {"ai": None, "model": None, "loaded": False, "loading": False, "error": str(exc)}
+    url = client.active.ollama_url
+    running = _warming.get(url)
+    loading = bool(running and not running.done())
+    if loaded is False and not loading:
+        async def load() -> None:
+            try:
+                await client.warmup()
+            except AIError:
+                pass
+            finally:
+                _warming.pop(url, None)
+
+        _warming[url] = asyncio.create_task(load())
+        loading = True
+    return {"ai": kind, "model": model, "loaded": bool(loaded), "loading": loading, "error": None}
+
+
+@router.get("/suggestions", response_model=ChatSuggestions)
+def chat_suggestions(person_id: str | None = None, db: Session = Depends(get_db)) -> ChatSuggestions:
+    """Sugestões para começar uma conversa, tiradas do que pede atenção nos seus dados."""
+    person = db.get(Person, person_id) if person_id else None
+    return ChatSuggestions(suggestions=starter_suggestions(db, person))
 
 
 @router.get("/settings", response_model=AISettings)
@@ -283,7 +343,11 @@ def _sse(event: str, data: dict) -> str:
 
 @router.post("/chat")
 async def chat(body: ChatRequest, db: Session = Depends(get_db)) -> StreamingResponse:
-    """Streaming SSE com contexto, etapas de processamento, tokens e resultado."""
+    """Streaming SSE: qual IA atende, etapas, tokens, resultado, tempos e próximas sugestões.
+
+    Eventos: ``meta`` (conversa e fatos), ``ai`` (qual IA e modelo), ``status`` (etapa atual),
+    ``token`` (texto), ``done`` (com ``meta`` de tempos e ``suggestions``) ou ``error``.
+    """
     settings = get_ai_settings(db)
 
     if body.conversation_id:
@@ -298,93 +362,180 @@ async def chat(body: ChatRequest, db: Session = Depends(get_db)) -> StreamingRes
     if conv.title in ("Nova conversa", "") and not conv.messages:
         conv.title = clip(body.message, 60)
 
-    history = conv.messages[-HISTORY_MESSAGES:]
+    history = [(m.role, m.content, m.context) for m in conv.messages[-HISTORY_MESSAGES:]]
 
     # Pessoas em foco: a da conversa e, em perguntas de continuação ("e do que ela gosta?"),
     # as da resposta anterior.
     focus = [conv.entity_id] if conv.entity_id else []
     if body.person_id and body.person_id not in focus:
         focus.append(body.person_id)
+    previous_people: list[str] = []
+    for role, _content, context in reversed(history):
+        ids = {pid for fact in (context or []) for pid in fact.get("person_ids", [])}
+        if role == "assistant" and ids:
+            previous_people = sorted(ids)[:3]
+            break
+    explicit_focus = list(focus)
     mentioned, _ = find_mentioned_people(db, body.message)
+    mentioned_ids = [p.id for p in mentioned]
     if not mentioned:
-        for message in reversed(history):
-            ids = {pid for fact in (message.context or []) for pid in fact.get("person_ids", [])}
-            if message.role == "assistant" and ids:
-                focus.extend(sorted(ids)[:3])
-                break
+        focus.extend(previous_people)
+    # Para registrar e agir, as pessoas da resposta anterior só entram quando a mensagem se
+    # refere a alguém ("ela também gosta de gatos"). Senão um "me lembra de comprar ração"
+    # logo depois de falar da Larissa vira uma pergunta sobre a Larissa.
+    refers_back = REFERS_BACK.search(normalize(body.message)) is not None
+    action_focus = explicit_focus + ([p for p in previous_people if p not in explicit_focus] if refers_back else [])
 
-    related = await semantic.search(db, settings, body.message, limit=8)
-    context = build_context(db, body.message, focus_ids=focus, budget_chars=int(settings.num_ctx * 2.2), related=related)
-    action_focus = list(focus)
-    if not action_focus:
-        for previous in reversed(history):
-            ids = {pid for fact in (previous.context or []) for pid in fact.get("person_ids", [])}
-            if previous.role == "assistant" and ids:
-                action_focus.extend(sorted(ids)[:3])
-                break
-    facts = [f.as_dict() for f in context.facts]
-
-    messages: list[dict] = [{"role": "system", "content": CHAT_PROMPT.format(today=date.today().strftime("%d/%m/%Y"))}]
-    for message in history:
-        messages.append({"role": message.role, "content": clip(message.content, 800)})
-    messages.append({"role": "user", "content": f"{context.render()}\n\nPergunta: {body.message}"})
+    # Triagem sem IA. Com um registro esperando resposta ("qual Marina?"), tudo passa pelo
+    # fluxo normal: um "ok" ou "1" pode ser a resposta.
+    pending = _get_pending(db, conv.id) is not None
+    if not pending and is_small_talk(body.message):
+        path = "chat"
+    elif not pending and is_plain_question(body.message):
+        path = "query"
+    else:
+        path = "auto"
 
     db.add(Message(conversation_id=conv.id, role="user", content=body.message))
     conv.updated_at = utcnow()
     db.commit()
     conversation_id = conv.id
     client = get_client(settings)
+    today = date.today().strftime("%d/%m/%Y")
 
     async def stream() -> AsyncIterator[str]:
-        yield _sse("meta", {"conversation_id": conversation_id, "facts": facts})
-        yield _sse("status", {"message": "A IA está analisando sua mensagem…"})
+        started = time.monotonic()
+        first_token_at: float | None = None
+        totals = {"load_ms": 0, "tokens": 0, "eval_ms": 0}
+
+        def add_stats(stats: dict | None) -> None:
+            for key in totals:
+                totals[key] += (stats or {}).get(key) or 0
+
+        def make_meta(kind: str, suggestions: list[str]) -> dict | None:
+            if answered_by is None:
+                return None
+            return {
+                "ai": answered_by[0], "label": AI_LABEL[answered_by[0]], "model": answered_by[1], "path": kind,
+                "total_ms": round((time.monotonic() - started) * 1000),
+                "first_token_ms": round((first_token_at - started) * 1000) if first_token_at else None,
+                "load_ms": totals["load_ms"] or None, "tokens": totals["tokens"] or None,
+                "tokens_per_s": round(totals["tokens"] / (totals["eval_ms"] / 1000), 1) if totals["tokens"] and totals["eval_ms"] else None,
+                "suggestions": suggestions,
+            }
+
+        yield _sse("meta", {"conversation_id": conversation_id, "facts": []})
         parts: list[str] = []
         error: AIError | None = None
-        response_facts = facts
+        response_facts: list[dict] = []
         data_changed = False
         message_id = None
+        meta: dict | None = None
         action = None
+        answered_by: tuple[str, str] | None = None
+        kind = "chat" if path == "chat" else "query"
         try:
-            # A sessão do streaming é independente da sessão da requisição.
-            # Registro e resposta são confirmados juntos antes de anunciar sucesso.
+            yield _sse("status", {"message": "Conectando à IA…"})
+            ai_kind, model, loaded = await client.probe()
+            answered_by = (ai_kind, model)
+            yield _sse("ai", {"kind": ai_kind, "label": AI_LABEL[ai_kind], "model": model, "loaded": loaded})
+            if loaded is False:
+                yield _sse("status", {
+                    "message": f"Carregando {model} no {AI_LABEL[ai_kind]}…",
+                    "detail": "O modelo estava parado e está indo para a memória. Isso só acontece na primeira mensagem depois de um tempo sem uso.",
+                })
+
             with SessionLocal() as session:
-                action = await run_chat_action(session, settings, conversation_id, body.message,
-                                               action_focus, body.save_mode)
+                if path == "auto":
+                    yield _sse("status", {"message": "Entendendo o que você pediu…"})
+                    action = await run_chat_action(session, settings, conversation_id, body.message,
+                                                   action_focus, body.save_mode, client=client)
+                    add_stats(client.last_stats)
+                    if action:
+                        kind = "action"
+                        if action.person_ids:
+                            updated = build_context(session, body.message, focus_ids=list(action.person_ids),
+                                                    budget_chars=int(settings.num_ctx * 2.2))
+                            response_facts = [f.as_dict() for f in updated.facts]
+
+                if action is None:
+                    if path == "chat":
+                        messages = [{"role": "system", "content": SMALL_TALK_PROMPT.format(today=today)}]
+                        for role, content, _ in history[-2:]:
+                            messages.append({"role": role, "content": clip(content, 400)})
+                        messages.append({"role": "user", "content": body.message})
+                        options = SMALL_TALK_OPTIONS
+                    else:
+                        yield _sse("status", {"message": "Procurando nos seus registros…"})
+                        related = await semantic.search(session, settings, body.message, limit=8)
+                        context = build_context(session, body.message, focus_ids=focus,
+                                                budget_chars=int(settings.num_ctx * 2.2), related=related)
+                        response_facts = [f.as_dict() for f in context.facts]
+                        yield _sse("meta", {"conversation_id": conversation_id, "facts": response_facts})
+                        messages = [{"role": "system", "content": CHAT_PROMPT.format(today=today)}]
+                        for role, content, _ in history:
+                            messages.append({"role": role, "content": clip(content, 800)})
+                        messages.append({"role": "user", "content": f"{context.render()}\n\nPergunta: {body.message}"})
+                        options = {}
+                    yield _sse("status", {"message": "Escrevendo a resposta…"})
+                    thinking = False
+                    async for event, value in client.stream_events(messages, **options):
+                        if event == "thinking" and not thinking:
+                            thinking = True
+                            yield _sse("status", {"message": "A IA está raciocinando antes de responder…"})
+                        elif event == "token":
+                            if first_token_at is None:
+                                first_token_at = time.monotonic()
+                            parts.append(value)
+                            yield _sse("token", {"t": value})
+                        elif event == "stats":
+                            add_stats(value)
+                if (client.active_kind, client.active_model) != answered_by:
+                    # A outra IA assumiu no meio do caminho (ex.: o Boost caiu).
+                    answered_by = (client.active_kind, client.active_model)
+                    yield _sse("ai", {"kind": answered_by[0], "label": AI_LABEL[answered_by[0]], "model": answered_by[1], "loaded": True})
+
+                answer = action.answer if action else "".join(parts).strip()
                 if action:
-                    if action.person_ids:
-                        updated = build_context(session, body.message, focus_ids=list(action.person_ids),
-                                                budget_chars=int(settings.num_ctx * 2.2))
-                        response_facts = [f.as_dict() for f in updated.facts]
-                    saved = Message(conversation_id=conversation_id, role="assistant",
-                                    content=action.answer, context=response_facts)
+                    yield _sse("meta", {"conversation_id": conversation_id, "facts": response_facts})
+                    first_token_at = time.monotonic()
+                    yield _sse("token", {"t": action.answer})
+                # Sugestões sobre quem está na conversa: citado, em foco ou o único nos fatos.
+                # Uma pessoa que só apareceu entre vários fatos consultados não conta.
+                fact_people = list(dict.fromkeys(pid for fact in response_facts for pid in fact.get("person_ids", [])))
+                ids = list(action.person_ids) if action else (
+                    mentioned_ids or action_focus or (fact_people if len(fact_people) == 1 else []))
+                people = [found.name for pid in ids[:2] if (found := session.get(Person, pid)) is not None]
+                meta = make_meta(kind, follow_ups(kind, action.area if action else "people", people,
+                                                  action.suggestions if action else None))
+                if answer:
+                    saved = Message(conversation_id=conversation_id, role="assistant", content=answer,
+                                    context=response_facts, meta=meta)
                     session.add(saved)
-                    session.commit()
+                # Registro e resposta são confirmados juntos antes de anunciar sucesso.
+                session.commit()
+                if answer:
                     message_id = saved.id
-                    data_changed = action.changed
-            if action:
-                yield _sse("meta", {"conversation_id": conversation_id, "facts": response_facts})
-                yield _sse("token", {"t": action.answer})
-            else:
-                yield _sse("status", {"message": "A IA está preparando a resposta…"})
-                async for piece in client.chat_stream(messages):
-                    parts.append(piece)
-                    yield _sse("token", {"t": piece})
+                data_changed = bool(action and action.changed)
         except AIError as exc:
             error = exc
         except ValueError:
             error = AIError("Não consegui validar o registro. Nenhuma informação foi salva; tente reformular.")
         finally:
-            answer = "".join(parts).strip()
-            if answer:
+            # Resposta interrompida no meio: guarda o que já foi escrito.
+            partial = "".join(parts).strip()
+            if message_id is None and partial and action is None:
                 with SessionLocal() as session:
-                    saved = Message(conversation_id=conversation_id, role="assistant", content=answer, context=facts)
+                    saved = Message(conversation_id=conversation_id, role="assistant", content=partial,
+                                    context=response_facts, meta=make_meta(kind, []))
                     session.add(saved)
                     session.commit()
                     message_id = saved.id
         if error is not None:
             yield _sse("error", {"code": error.code, "message": str(error)})
         else:
-            yield _sse("done", {"message_id": message_id, "data_changed": data_changed})
+            yield _sse("done", {"message_id": message_id, "data_changed": data_changed, "meta": meta,
+                                "suggestions": (meta or {}).get("suggestions", [])})
 
     return StreamingResponse(
         stream(),

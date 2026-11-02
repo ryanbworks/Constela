@@ -160,11 +160,19 @@ def test_chat_uses_only_relevant_facts_and_resists_injection(auth_client, fake_o
     events = _read_sse(response)
     assert events[0][0] == "meta"
     statuses = [data["message"] for event, data in events if event == "status"]
-    assert statuses == ["A IA está analisando sua mensagem…", "A IA está preparando a resposta…"]
+    # Pergunta clara: sem a etapa de classificação, uma única chamada à IA.
+    assert statuses == ["Conectando à IA…", "Procurando nos seus registros…", "Escrevendo a resposta…"]
+    assert len(fake_ollama.requests) == 1
+    ai = next(data for event, data in events if event == "ai")
+    assert ai["kind"] == "normal" and ai["model"] == "qwen3:4b"
     assert "".join(e[1]["t"] for e in events if e[0] == "token") == "Resposta simulada."
     assert events[-1][0] == "done"
+    meta = events[-1][1]["meta"]
+    assert meta["ai"] == "normal" and meta["model"] == "qwen3:4b" and meta["path"] == "query"
+    assert meta["total_ms"] >= 0 and meta["first_token_ms"] is not None
+    assert any("Marina" in s for s in events[-1][1]["suggestions"])
 
-    prompt = fake_ollama.requests[1]["messages"][-1]["content"]
+    prompt = fake_ollama.requests[0]["messages"][-1]["content"]
     assert "gatos" in prompt
     assert "motos" not in prompt and other["name"] not in prompt  # não envia o banco inteiro
     assert prompt.count("</dados>") == 1  # a memória não consegue fechar o bloco
@@ -174,10 +182,11 @@ def test_chat_uses_only_relevant_facts_and_resists_injection(auth_client, fake_o
     conv = auth_client.get(f"/api/ai/conversations/{conv_id}").json()
     assert [m["role"] for m in conv["messages"]] == ["user", "assistant"]
     assert conv["messages"][1]["context"]
+    assert conv["messages"][1]["meta"]["model"] == "qwen3:4b"  # o histórico lembra quem respondeu
 
     # Pergunta de continuação sem nome usa a pessoa da resposta anterior.
     auth_client.post("/api/ai/chat", json={"message": "E do que ela gosta?", "conversation_id": conv_id})
-    follow_up = fake_ollama.requests[3]["messages"][-1]["content"]
+    follow_up = fake_ollama.requests[1]["messages"][-1]["content"]
     assert "gatos" in follow_up
 
 

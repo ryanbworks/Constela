@@ -153,7 +153,12 @@ class MessageOut(Schema):
     role: str
     content: str
     context: list[dict[str, Any]] | None
+    meta: dict[str, Any] | None = None
     created_at: datetime
+
+
+class ChatSuggestions(Schema):
+    suggestions: list[str]
 
 
 class ConversationOut(Schema):

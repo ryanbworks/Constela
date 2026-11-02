@@ -85,6 +85,8 @@ class Message(Base):
     content: Mapped[str] = mapped_column(Text)
     # Fatos recuperados que foram enviados ao modelo (rastreabilidade).
     context: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Respostas da IA: qual IA atendeu (boost/normal), modelo, tempos e sugestões seguintes.
+    meta: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages")

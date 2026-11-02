@@ -133,10 +133,83 @@ class OllamaClient:
         # Qual configuração atendeu a última chamada (útil para registrar o modelo usado).
         self.active = settings
         self._transport = transport
+        # Números da última geração, como o Ollama informa (tempo de carga, tokens, velocidade).
+        self.last_stats: dict[str, Any] | None = None
 
     @property
     def active_kind(self) -> str:
         return "boost" if self.boost is not None and self.active is self.boost else "normal"
+
+    @property
+    def active_model(self) -> str:
+        return self.active.model
+
+    @staticmethod
+    def _stats(data: dict) -> dict[str, Any]:
+        """Converte os contadores do Ollama (nanossegundos) em milissegundos e tokens por segundo."""
+        def ms(key: str) -> int | None:
+            value = data.get(key)
+            return round(value / 1e6) if isinstance(value, (int, float)) else None
+
+        tokens = data.get("eval_count") if isinstance(data.get("eval_count"), int) else None
+        eval_ms = ms("eval_duration")
+        return {
+            "load_ms": ms("load_duration"),
+            "prompt_tokens": data.get("prompt_eval_count") if isinstance(data.get("prompt_eval_count"), int) else None,
+            "prompt_ms": ms("prompt_eval_duration"),
+            "tokens": tokens,
+            "eval_ms": eval_ms,
+            "tokens_per_s": round(tokens / (eval_ms / 1000), 1) if tokens and eval_ms else None,
+        }
+
+    # ------------------------------------------------------- preparo e aquecimento
+    async def probe(self) -> tuple[str, str, bool | None]:
+        """Descobre qual IA vai atender e se o modelo já está carregado na memória.
+
+        Usa ``/api/ps`` (resposta imediata). Devolve ``(tipo, modelo, carregado)``; ``carregado``
+        é ``None`` quando o servidor não informa. Uma IA que não conecta fica marcada como fora
+        do ar, e a chamada seguinte vai direto para a outra.
+        """
+        candidates = self._candidates()
+        for index, s in enumerate(candidates):
+            try:
+                async with self._client(s, read_timeout=4) as client:
+                    response = await client.get("/api/ps")
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                self._failed(s)
+                if index == len(candidates) - 1:
+                    raise _unavailable(s, httpx.ConnectError("")) from None
+                continue
+            except httpx.HTTPError:
+                loaded = None
+            else:
+                loaded = None
+                if response.status_code == 200:
+                    try:
+                        names = {m.get("name") for m in response.json().get("models", [])}
+                    except ValueError:
+                        names = set()
+                    loaded = s.model in names or f"{s.model}:latest" in names
+            self.active = s
+            return self.active_kind, s.model, loaded
+        raise AssertionError("sem candidatos")  # pragma: no cover
+
+    async def warmup(self) -> bool:
+        """Carrega o modelo na memória sem gerar texto. Devolve ``True`` se precisou carregar."""
+        kind, model, loaded = await self.probe()
+        if loaded:
+            return False
+        s = self.active
+        payload = {"model": s.model, "messages": [], "keep_alive": s.keep_alive,
+                   # O mesmo contexto das conversas: outro tamanho obrigaria a recarregar.
+                   "options": {"num_ctx": s.num_ctx, **({"num_thread": s.num_thread} if s.num_thread else {})}}
+        try:
+            async with self._client(s) as client:
+                response = await client.post("/api/chat", json=payload)
+                self._raise_for(response, s.model)
+        except httpx.HTTPError as exc:
+            raise AIError(f"Não consegui carregar o modelo {model}: {exc}") from exc
+        return True
 
     def _client(self, s: AISettings, read_timeout: float | None = None) -> httpx.AsyncClient:
         timeout = httpx.Timeout(connect=3.0, read=read_timeout or s.request_timeout, write=30.0, pool=5.0)
@@ -274,7 +347,9 @@ class OllamaClient:
                 if self._think_unsupported(response):
                     response = await client.post("/api/chat", json=self._payload(s, messages, stream=False, fmt=fmt, send_think=False))
                 self._raise_for(response, s.model)
-                content = response.json().get("message", {}).get("content", "")
+                data = response.json()
+                content = data.get("message", {}).get("content", "")
+                self.last_stats = self._stats(data)
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
             raise _unavailable(s, exc) from exc
         except httpx.TimeoutException as exc:
@@ -318,29 +393,41 @@ class OllamaClient:
             return sorted(m.get("name", "") for m in tags.get("models", []))
         return []
 
-    async def chat_stream(self, messages: list[dict]) -> AsyncIterator[str]:
-        """Gera a resposta em pedaços. A reserva só entra se a principal falhar antes do primeiro pedaço."""
+    async def chat_stream(self, messages: list[dict], **options: Any) -> AsyncIterator[str]:
+        """Gera a resposta em pedaços de texto (sem o raciocínio)."""
+        async for kind, value in self.stream_events(messages, **options):
+            if kind == "token":
+                yield value
+
+    async def stream_events(self, messages: list[dict], **options: Any) -> AsyncIterator[tuple[str, Any]]:
+        """Gera ``("thinking", texto)``, ``("token", texto)`` e, no fim, ``("stats", dict)``.
+
+        A outra IA só entra se a primeira falhar antes de qualquer evento. ``options`` sobrepõe
+        opções do modelo nesta chamada (ex.: ``num_predict`` menor para conversa curta).
+        """
         candidates = self._candidates()
         for index, s in enumerate(candidates):
             started = False
             try:
-                async for piece in self._stream(s, messages):
+                async for event in self._stream(s, messages, options):
                     if not started:
                         started = True
                         self._succeeded(s)
-                    yield piece
+                    yield event
                 return
             except (AIUnavailable, ModelNotFound):
                 self._failed(s)
                 if started or index == len(candidates) - 1:
                     raise
 
-    async def _stream(self, s: AISettings, messages: list[dict]) -> AsyncIterator[str]:
+    async def _stream(self, s: AISettings, messages: list[dict], overrides: dict | None = None) -> AsyncIterator[tuple[str, Any]]:
         think_filter = _ThinkFilter()
+        self.last_stats = None
         try:
             async with self._client(s) as client:
                 for send_think in (True, False):
                     payload = self._payload(s, messages, stream=True, send_think=send_think)
+                    payload["options"].update(overrides or {})
                     async with client.stream("POST", "/api/chat", json=payload) as response:
                         if response.status_code >= 400:
                             await response.aread()
@@ -353,10 +440,18 @@ class OllamaClient:
                             data = json.loads(line)
                             if data.get("error"):
                                 raise AIError(str(data["error"]))
-                            piece = think_filter.feed(data.get("message", {}).get("content", ""))
+                            message = data.get("message", {})
+                            # Ollama novo manda o raciocínio separado; o antigo, entre <think>.
+                            if message.get("thinking"):
+                                yield ("thinking", message["thinking"])
+                            was_inside = think_filter.inside
+                            piece = think_filter.feed(message.get("content", ""))
+                            if think_filter.inside and not was_inside:
+                                yield ("thinking", "")
                             if piece:
-                                yield piece
+                                yield ("token", piece)
                             if data.get("done"):
+                                self.last_stats = self._stats(data)
                                 break
                     break
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
@@ -367,4 +462,6 @@ class OllamaClient:
             raise AIError(f"Falha na comunicação com o Ollama: {exc}") from exc
         rest = think_filter.flush()
         if rest:
-            yield rest
+            yield ("token", rest)
+        if self.last_stats is not None:
+            yield ("stats", self.last_stats)
